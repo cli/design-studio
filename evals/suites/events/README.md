@@ -38,7 +38,7 @@ For `review-loop`, the pre-created PR is authored using `GH_EVAL_TOKEN`, even wh
 
 ### Current integration limits
 
-`gh event listen` is in preview. See [the upstream command contract](https://github.com/cli/cli/blob/88e8d7abc3e5b1429f05d6902e7da61b91f23f1b/docs/event-listen-preview.md). Use a [candidate](../../../README.md#evaluate-a-design-or-implementation) containing the feature when evaluating its implementation.
+`gh event listen` is in preview. See [the upstream command contract](https://github.com/cli/cli/blob/88e8d7abc3e5b1429f05d6902e7da61b91f23f1b/docs/event-listen-preview.md). Use a [candidate](../../../docs/development.md#prepare-the-eval-tools) containing the feature when evaluating its implementation.
 
 ## Fast development loop
 

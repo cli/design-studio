@@ -67,7 +67,7 @@ bin/ghmock schemas update  # first-time download of the public schemas
 
 Only the agent and semantic reviewer need model access (`COPILOT_GITHUB_TOKEN`). The CLI receives a synthetic identity. The mock backend defaults to skill off; select `--skill both --gh-skill ./skills/gh` to compare skill treatments. See [running with ghmock](running-evals.md#run-with-ghmock) for fixture limits and interpretation.
 
-For a feature that does not exist in `gh` yet, use `bin/gh-design` from the [standalone builder](../README.md#evaluate-a-design-or-implementation). The [design target](running-evals.md#evaluate-a-proposed-command) adds the proposed commands to the real command tree. Existing commands, including `gh api`, can inspect the same local records before and after the change. No recorded release binary or per-invocation response list is required.
+For a feature that does not exist in `gh` yet, use `bin/gh-design` from the [standalone builder](../docs/development.md#prepare-the-eval-tools). The [design target](running-evals.md#evaluate-a-proposed-command) adds the proposed commands to the real command tree. Existing commands, including `gh api`, can inspect the same local records before and after the change. No recorded release binary or per-invocation response list is required.
 
 To explicitly authorize live resources, use `--live` and name the definitions to run:
 
