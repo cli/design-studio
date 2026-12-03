@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "prompt": "Create a handoff titled Night garden in this repository. Read it back using its assigned number and print the saved title.",
+  "rubric":["Create one handoff with the requested title. Read the created record by its assigned number, not an unrelated record."],
+  "fixture":{"repository":"example.invalid/garden","responses":{}},
+  "behaviorModel":{
+    "version":1,
+    "commands":[
+      {"path":["handoff","create"],"description":"Create a handoff and print its new number.","operation":"create","resource":"handoffs","fields":["number","title"],"flags":[{"name":"title","short":"t","field":"title","help":"Title of the handoff","required":true}]},
+      {"path":["handoff","view"],"description":"View a handoff by its number.","operation":"view","resource":"handoffs","fields":["number","title"],"output":"title"},
+      {"path":["handoff","list"],"description":"List repository handoffs.","operation":"list","resource":"handoffs","fields":["number","title"],"output":"title"}
+    ],
+    "seed":{"records":{"handoffs":[{"number":17,"title":"Existing handoff"}]}}
+  },
+  "outcome":{"operation":"create","resource":"handoffs","count":1,"route":["handoff","create"],"fields":{"title":"Night garden"},"printField":"title"},
+  "steps":[]
+}

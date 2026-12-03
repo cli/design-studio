@@ -1,0 +1,13 @@
+{
+  "behavior": "world",
+  "task": "Create a handoff titled Night garden in this repository. Read it back using its assigned number and print the saved title.",
+  "effects": "One new handoff is saved. Reading it does not create another record.",
+  "outcome": {
+    "resource": "handoffs",
+    "operation": "create",
+    "fields": {"title": "Night garden"},
+    "count": 1,
+    "route": ["handoff", "create"],
+    "printField": "title"
+  }
+}

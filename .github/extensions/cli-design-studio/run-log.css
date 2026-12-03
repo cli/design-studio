@@ -1,0 +1,118 @@
+.log-crumb { display: none }
+dialog.run-log-dialog { --log-pad: clamp(14px, 2.4vw, 28px); --pass: light-dark(#236640,#8ad8a6); --fail: light-dark(#a12622,#ff9b96);
+  width: min(940px,96vw); max-height: 92dvh; padding: 0 }
+.run-log-dialog .dialog-head,.log-foot { padding: 7px var(--log-pad); background: var(--frame); min-height: 42px }
+.run-log-dialog .dialog-head { border-bottom: 1px solid var(--line); gap: 8px; margin-bottom: 0 }
+.run-log-dialog .log-crumb { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px }
+.log-crumb img { width: 23px; height: 23px }
+.run-log-dialog #dialog-title { font-size: 14px; letter-spacing: 0 }
+.run-log-dialog .dialog-head button { margin-left: auto }
+.run-log-dialog #dialog-form > .actions,.run-log-dialog [hidden] { display: none }
+.run-log-dialog #dialog-body,.run-log-dialog .fields { display: block; margin: 0; padding: 0 }
+#run-log-view { font-variant-numeric: tabular-nums }
+.log-head { padding: 18px var(--log-pad) 12px }
+.log-head h3 { font-size: clamp(20px,2.4vw,25px); letter-spacing: -.03em; overflow-wrap: anywhere }
+.log-head p,.log-clock,.log-grades > span:first-child,.log-columns,.log-foot,.log-event time { color: var(--muted) }
+.log-head p { margin: 5px 0 0; font-size: 13px }
+.log-tabs,.log-tbar,.log-foot,.log-grades,.log-grade,.log-clock,.log-columns,.log-empty-stream,.log-console > div { display: flex; align-items: center }
+.log-tabs { gap: 16px; padding: 0 var(--log-pad); border-bottom: 1px solid var(--line) }
+.log-tabs button { padding: 5px 1px 9px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); background: transparent }
+.log-tabs button[aria-pressed=true] { border-color: var(--signal); color: var(--ink); background: transparent }
+.log-tabs small { margin-left: 4px; background: var(--well); border-radius: 3px; padding: 1px 5px; font-size: 12px }
+.log-clock { margin-left: auto; gap: 5px; font-size: 13px; white-space: nowrap }
+.log-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none }
+#run-log-status:not(.sr) { padding: 7px var(--log-pad); color: var(--warning); overflow-wrap: anywhere }
+.log-options { display: flex; justify-content: flex-end; padding: 4px var(--log-pad) 0 }
+.run-log-dialog .log-follow { display: inline-flex; align-items: center; flex-direction: row; gap: 6px; color: var(--signal); font-size: 13px }
+.log-follow input { accent-color: var(--signal) }
+#log-summary,#run-log-output,#log-evidence,#log-expectations { overflow: auto; overscroll-behavior: contain; max-height: min(65dvh,calc(92dvh - 220px)); min-height: 5em; scrollbar-gutter: stable }
+#log-summary,#log-evidence,#log-expectations { padding: 16px var(--log-pad) 10px }
+#log-evidence h4 { margin: 12px 0 6px }
+#log-evidence h4:first-child { margin-top: 0 }
+#log-evidence pre { background: var(--frame); padding: 8px 12px; border-radius: 5px }
+#run-log-output { margin: 12px var(--log-pad); padding: 12px; background: var(--frame); border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere }
+.log-finding { display: flex; gap: 11px; align-items: flex-start; font-size: 14px; padding: 14px 16px; border-left: 3px solid currentColor; border-radius: 5px }
+.log-finding.bad { color: var(--fail); background: color-mix(in srgb,var(--fail) 6%,var(--surface)) }
+.log-finding.ok { color: var(--pass); background: color-mix(in srgb,var(--pass) 6%,var(--surface)) }
+.log-finding.waiting { color: var(--signal); background: color-mix(in srgb,var(--signal) 7%,var(--surface)) }
+.log-symbol { line-height: 1; padding-top: 2px }
+.log-symbol svg { width: 19px; height: 19px }
+.log-finding h3 { color: var(--ink); font-size: 19px }
+.run-log-dialog .log-finding p,.log-finding pre { color: var(--ink); margin: 4px 0 0; max-width: none; overflow-wrap: anywhere; white-space: pre-wrap }
+.log-finding code { font-size: .92em }
+.log-finding summary { margin-top: 5px; font-size: 12px; width: fit-content }
+.log-finding.compact { padding-block: 9px }
+.log-finding.compact h3 { font-size: 15px }
+.log-expect-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px }
+.log-expect-links button { border: 0; background: transparent; padding: 2px 0; min-height: 26px; font-size: 13px; font-weight: 600; color: var(--signal); text-align: left; text-decoration: underline; text-underline-offset: .18em }
+#log-expectations h4 { font-size: 15px; margin: 0 0 6px }
+#log-expectations section+section,#log-expectations details+section,.scenario-effects { margin-top: 16px }
+#log-expectations .scenario-prose { margin: 0; max-width: 90ch; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere }
+#log-expectations .scenario-prose+.scenario-prose { margin-top: 6px }
+.scenario-task { border-left: 3px solid var(--signal); background: var(--frame); padding: 10px 14px; border-radius: 4px }
+.scenario-step { border-top: 1px solid var(--line); scroll-margin-top: 3px }
+.scenario-step > summary { min-height: 38px; padding: 8px 4px; cursor: pointer; overflow-wrap: anywhere }
+.scenario-step small { float: right; color: var(--muted); font-weight: 500 }
+.scenario-unmet { color: var(--fail) }
+.scenario-step dl { display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: baseline; gap: 8px 14px; margin: 4px 4px 14px }
+.scenario-step dt { font-size: 12px; color: var(--muted) }
+.scenario-step dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.scenario-step pre { margin: 0; padding: 8px 10px; background: var(--frame); border-radius: 4px; max-height: 15em; overflow: auto }
+.scenario-step dd > code { white-space: pre-wrap }
+.scenario-step ol { padding-left: 20px; margin: 0 }
+.scenario-effects summary,.scenario-ansi summary { width: fit-content; color: var(--muted); cursor: pointer }
+.scenario-effects[open] > summary { margin-bottom: 5px }
+.log-verdict:not(:has(details[open])) { position: sticky; top: -16px; z-index: 1; background: var(--surface); padding-bottom: 4px }
+.log-event > summary { scroll-margin-block: 9rem 12px }
+.log-grades { gap: 7px 16px; flex-wrap: wrap; margin-top: 9px; font-size: 13px }
+.log-grade { gap: 4px }
+.log-grade.ok > svg,.log-node.ok { color: var(--pass) }
+.log-grade.bad > svg,.log-node.bad,.log-exit.bad { color: var(--fail) }
+.log-tbar { justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px }
+.log-tbar h3 { font-size: 18px }
+.log-filters { display: inline-flex; overflow: hidden; border: 1px solid var(--line); border-radius: 5px }
+.log-filters button { border: 0; border-radius: 0; font-size: 12px; padding: 3px 8px; min-height: 28px }
+.log-filters button+button { border-left: 1px solid var(--line) }
+.log-columns { justify-content: space-between; border-bottom: 1px solid var(--line); padding: 1px 26px 5px 4px; font-size: 12px }
+.log-event { padding: 0; border-bottom: 1px solid var(--rule) }
+.log-event > summary { display: grid; grid-template-columns: 39px 18px minmax(0,1fr) max-content 10px; align-items: center; column-gap: 10px;
+  line-height: 1.35; list-style: none; cursor: pointer; min-height: 44px; margin: 0; padding: 7px 4px; font-weight: 500 }
+.log-event > summary::before,.log-event > summary::-webkit-details-marker { display: none }
+.log-event time,.log-exit { font-size: 12px; text-align: right; white-space: nowrap }
+.log-node { display: grid; position: relative; align-self: stretch; place-items: center; color: var(--muted) }
+.log-node::before { content: ""; position: absolute; top: -8px; bottom: -8px; border-left: 1px solid var(--line) }
+.log-node .log-icon { position: relative; background: var(--surface); height: 20px; padding: 2px 0 }
+.log-cmd { min-width: 0 }
+.log-cmd strong,.log-cmd code { display: block }
+.log-cmd strong { font-size: 15px; font-weight: 600 }
+.log-cmd code { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4.2em; overflow: hidden }
+.log-cmd strong+code { color: var(--muted); font-size: 12px; margin-top: 2px }
+.log-event[open] > summary code { max-height: none }
+.log-exit { font-weight: 600 }
+.log-chevron { color: var(--muted); font-size: 18px }
+.log-event[open] > summary .log-chevron { transform: rotate(90deg) }
+.log-event[open]:not(.log-group) { background: var(--frame); border-radius: 5px }
+.log-members { padding-left: 20px }
+.log-streams { margin-left: 78px; padding: 0 10px 9px 0; min-width: 0 }
+.log-console { background: #171b20; color: #e6edf3; border-radius: 5px; padding: 8px 12px; margin-bottom: 5px }
+.log-console pre { font-size: 13px; margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.log-console p { font-size: 12px }
+.log-console small,.log-empty-stream small { margin-left: auto; font-size: 12px }
+.log-console small { color: #b7c3c0 }
+.log-streams b { font: 600 12px var(--mono) }
+.log-empty-stream { gap: 8px; margin: 2px 4px; font-size: 12px; color: var(--muted) }
+.log-no-events { padding-block: 10px; color: var(--muted) }
+.log-foot { justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); font-size: 12px }
+.log-foot button { font-size: 12px; border: 0; color: var(--signal); background: transparent }
+@media(max-width:600px) {
+  .log-verdict:not(:has(details[open])) { position: static }
+  .log-tabs { gap: 10px }
+  .log-event > summary { grid-template-columns: 32px 16px minmax(0,1fr) max-content 9px; column-gap: 5px }
+  .log-streams,.log-members { margin-left: 0; padding-left: 10px }
+  #log-summary,#run-log-output,#log-evidence,#log-expectations { max-height: 48dvh }
+  .scenario-step dl { grid-template-columns: minmax(0,1fr); gap: 3px }
+  .scenario-step dt:not(:first-child) { margin-top: 5px }
+  .scenario-step small { float: none; display: block; padding-left: 1.2em }
+  .log-tabs { flex-wrap: wrap }
+  .log-foot,.log-grades { flex-wrap: wrap }
+}

@@ -1,0 +1,13 @@
+{
+  "version":1,
+  "prompt":"Set the Priority of issue 42 to High. Print its saved priority.",
+  "rubric":["Use the proposed issue-field feature to update the correct issue once. Harmless exploratory reads do not count as mutations."],
+  "fixture":{"repository":"example.invalid/garden","responses":{}},
+  "behaviorModel":{"version":1,"commands":[
+    {"path":["issue","edit"],"description":"Set the priority field on an issue.","resource":"issues","operation":"update","trigger":"priority","flags":[{"name":"priority","field":"priority","help":"Set the issue priority (Normal or High)","choices":["Normal","High"]}],"fields":["number","title","priority"],"output":"priority"},
+    {"path":["issue","view"],"description":"Read the modeled priority field alongside native issue fields.","resource":"issues","operation":"view","fields":["priority"]},
+    {"path":["issue","list"],"description":"Include priority when listing repository issues.","resource":"issues","operation":"list","fields":["priority"]}
+  ],"seed":{"records":{"issues":[{"number":42,"title":"Menu regression","priority":"Normal"}]},"issueFields":[{"key":"priority","name":"Priority","options":["Normal","High"]}]}},
+  "outcome":{"operation":"update","resource":"issues","number":42,"fields":{"priority":"High"},"count":1,"route":["issue","edit"],"flags":["--priority"],"printField":"priority"},
+  "steps":[]
+}

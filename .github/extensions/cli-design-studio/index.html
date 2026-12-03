@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Design GitHub CLI interactions, inspect terminal and pipe output, and hand off a reviewed specification.">
+  <title>CLI design studio</title>
+  <link rel="icon" type="image/svg+xml" href="studio-mark.svg">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="run-log.css">
+  <script type="module" src="studio.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to design</a>
+  <header class="top">
+    <div class="brand"><img src="studio-mark.svg" width="32" height="32" alt=""><strong>CLI design studio</strong></div>
+    <div id="menus" aria-label="Application menus"></div>
+    <div class="library"><label for="library">Local library</label><select id="library" aria-label="Local design library"></select></div>
+    <button data-act="new" class="new-document">New design</button>
+  </header>
+  <div id="notice" role="status" hidden></div>
+  <div id="options" class="options" aria-label="Tool options"></div>
+  <div class="workspace">
+    <aside class="tool-dock" id="tool-dock" aria-label="Editing tools">
+      <button type="button" class="pane-toggle tool-toggle" data-pane-toggle="toolsOpen" aria-controls="instruments">Tools</button>
+      <div class="instruments" id="instruments"></div>
+      <button type="button" class="pane-close" data-pane-close="tools" aria-label="Hide Tools" title="Hide Tools (reopen from Window)">×</button>
+    </aside>
+    <div data-divider="tools"></div>
+    <aside class="rail" id="left-dock" aria-label="Storyboard and toolbox">
+      <details open id="board"><summary>Storyboard</summary><p class="hint">Choose a scenario to open its timeline.</p><div id="outline"></div><button class="rail-add" data-act="scenario-add">+ Add scenario</button></details>
+      <button type="button" class="pane-close" data-pane-close="board" aria-label="Hide Storyboard" title="Hide Storyboard (reopen from Window)">×</button>
+      <div data-divider="board"></div>
+      <details open id="toolbox"><summary>Element toolbox</summary><p class="hint">Drag the dotted grip onto the terminal, or click an element to add it.</p>
+        <label class="sr" for="filter">Find an element</label><input id="filter" type="search" placeholder="Find an element">
+        <button class="rail-add" data-act="custom">+ Custom element</button><div id="palette"></div>
+      </details>
+      <button type="button" class="pane-close" data-pane-close="toolbox" aria-label="Hide Element toolbox" title="Hide Element toolbox (reopen from Window)">×</button>
+    </aside>
+    <div data-divider="rail"></div>
+    <main>
+      <div class="document-head"><div class="document-tab"><h1 id="title">Design studio</h1><p class="context" id="design-scope"></p></div>
+        <nav aria-label="Design views" id="tabs">
+          <button data-tab="editor">Editor</button><button data-tab="review">Review</button>
+          <button data-tab="evals">Evals</button><button data-tab="exports">Export</button>
+        </nav>
+        <button id="revision" title="Local revision history" data-act="show-history">History</button></div>
+      <div id="content" tabindex="-1" aria-busy="true">
+        <p class="hint" role="status">Opening the local library…</p>
+        <div class="loading-workspace" aria-hidden="true"><div></div><div></div></div>
+      </div>
+      <div id="drag-cue" aria-hidden="true" hidden></div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="dialog-form"><div class="dialog-head"><span class="log-crumb"><img src="studio-mark.svg" alt=""> CLI design studio <span>›</span> Evals <span>›</span></span><h2 id="dialog-title"></h2><button type="button" class="plain" data-act="cancel" aria-label="Close dialog">×</button></div>
+      <div id="dialog-body"></div><p id="dialog-error" role="alert" hidden></p>
+      <div class="actions"><button type="button" data-act="cancel">Cancel</button><button class="primary" id="dialog-submit">Continue</button></div>
+    </form>
+  </dialog>
+  <div id="tour" hidden>
+    <div class="tour-shade"></div><div class="tour-shade"></div><div class="tour-shade"></div><div class="tour-shade"></div>
+    <div class="tour-ring" aria-hidden="true"></div>
+    <section class="tour-card" role="dialog" aria-labelledby="tour-title" aria-describedby="tour-instruction">
+      <p class="tour-progress"></p><h2 id="tour-title"></h2><p id="tour-instruction" aria-live="polite"></p>
+      <div class="actions"><button type="button" class="primary" data-tour-op="start">Start tutorial</button>
+        <button type="button" class="tour-exit plain" data-tour-op="skip">Skip tutorial</button></div>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "cli-design-studio-browser-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0"
+  }
+}

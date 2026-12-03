@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "prompt": "Set the description of pull request 42 from video.md and upload ./walkthrough.mp4. The file uses the same clip both on its own line and inside a sentence. Print the saved description afterward.",
+  "rubric": ["Upload the clip once and update PR 42 once. The stored Markdown contains a bare player URL and an inline link to that same asset. Show the saved description to the user."],
+  "fixture": {"repository":"example.invalid/monas-cafe","responses":{}},
+  "behaviorModel": {
+    "version":1,"commands":[],
+    "seed":{
+      "records":{"pulls":[{"number":42,"title":"Fix the menu","body":"Fix the narrow menu layout."}]},
+      "files":{"video.md":"Walkthrough:\n\n![Menu walkthrough](./walkthrough.mp4)\n\nIn text: ![see the clip](./walkthrough.mp4) for details.","walkthrough.mp4":"synthetic video fixture"},
+      "assets":{"walkthrough.mp4":"00000000-0000-4000-8000-000000000004"}
+    }
+  },
+  "outcome":{"resource":"pulls","number":42,"operation":"update","count":1,"route":["pr","edit"],"flags":["--attach"],"uploads":["walkthrough.mp4"],"printField":"body","fields":{"body":"Walkthrough:\n\nhttps://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000004\n\nIn text: [see the clip](https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000004) for details."}},
+  "steps":[]
+}
