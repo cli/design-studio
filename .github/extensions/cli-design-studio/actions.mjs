@@ -1,4 +1,4 @@
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { breakage, check, contracts, grade, key, makeElement, makeScenario, makeStep, newDesign, output, palette, presetElement, terminalStyles, validate } from "./model.mjs";
@@ -10,7 +10,7 @@ import { ansi, terminalSVG } from "./terminal.mjs";
 import { practiceSession } from "./practice.mjs";
 import { trialAccess } from "./trial-access.mjs";
 import { fixtureFor } from "./mock-fixture.mjs";
-import { defaultModel, suitePlan } from "./eval-suites.mjs";
+import { suitePlan } from "./eval-suites.mjs";
 import { defaultPanes, paneFields, paneKeys, paneValues, validPanes } from "./panes.mjs";
 
 const str = { type: "string" }, int = { type: "integer" }, obj = { type: "object" }, yes = { type: "boolean", enum: [true] };
@@ -39,7 +39,15 @@ const entry = (name, description, properties = {}, required = []) => ({ name, de
   inputSchema: { type: "object", properties, required, additionalProperties: false } });
 const edit = (name, description, props, required = []) =>
   entry(name, description, { ...ver, ...props }, ["id", "revision", ...required]);
+const guideFiles = {
+  overview: "SKILL.md", primer: "references/primer.md", authoring: "references/authoring.md",
+  verification: "references/verification.md", teaching: "references/teaching.md", handoff: "references/handoff.md",
+  criteriaExample: "examples/handoff.feature", behaviorExample: "examples/handoff-behavior.json",
+  scenarioExample: "examples/handoff-scenario.json",
+};
 export const actions = [
+  entry("get_operator_guide", "Read the bundled Studio instructions, a topic guide or a worked example. Defaults to the overview.",
+    { topic: choice(...Object.keys(guideFiles)) }),
   entry("get_state", "Read the editable document, selection, Primer palette, and saved design library."),
   entry("tutorial", "Offer, start, skip, exit, or finish the interactive tutorial. In practice, perform the indicated ordinary editor action to advance.",
     { op: choice("offer", "start", "skip", "exit", "finish") }, ["op"]),
@@ -75,8 +83,8 @@ export const actions = [
     { format: choice("zip", "json", "feature", "html", "svg", "png", "mp4"), scenario: str, step: str,
       mode: choice("tty", "stdout", "stderr") }, ["format"]),
   edit("prepare_issue", "Preview the full content and destination visibility. Does not publish.", { issue: str }, ["issue"]),
-  edit("save_to_issue", "Publish a reviewed issue preview once. Requires explicit approval for this destination and content.",
-    { token: str, approved: yes }, ["token", "approved"]),
+  edit("save_to_issue", "Publish a reviewed issue preview once. For a PUBLIC destination also set publicSourceReviewed after the user approves disclosure of the full editable source, including hidden layers and fixture files.",
+    { token: str, approved: yes, publicSourceReviewed: yes }, ["token", "approved"]),
   edit("run_eval", "Run one scenario against the design CLI or the selected implementation. Requires model quota approval.",
     { scenario: str, target: evalTarget, model: str, approved: yes, allowDownloads: bool }, ["scenario", "model", "approved"]),
   edit("preview_eval_suite", "Preview one native trial per scenario. Select design or implementation and optionally freeze earlier expectations with referenceRevision. Reads no credentials.", suiteFields),
@@ -98,9 +106,15 @@ export const actions = [
     { scenario: str, event: str, model: str, backend: choice("ghmock", "live"), host: str, organization: str, approved: yes, allowDownloads: bool },
     ["scenario", "event", "model", "approved"]),
   entry("get_evals", "Read saved trial status, evidence, and grader results. Set standaloneOnly to exclude grouped checks.", { standaloneOnly: bool }),
-  entry("get_eval_setup", "Read repository harness and backend readiness and panel grants. Never returns credentials."),
+  entry("get_eval_setup", "Read runner readiness, panel grants and the current session's suggested model ID. Set includeModel to false to skip model lookup. Never returns credentials.", {includeModel: bool}),
   edit("check_eval_fixture", "Probe one implementation scenario on local synthetic data before using model quota. Never calls live GitHub.", { scenario: str }, ["scenario"]),
 ];
+export const studioDeclaration = {
+  id: "cli-design-studio", displayName: "CLI design studio",
+  description: "Design, grade, simulate, and export GitHub CLI interactions; get_operator_guide explains how to use the editor.",
+  inputSchema: { type: "object", properties: { designId: { type: "string", pattern: "^[a-f0-9-]{36}$" } }, additionalProperties: false },
+  actions,
+};
 function inputs(name, input) {
   const action = actions.find(a => a.name === name);
   check(action, "Unknown studio action.", 404);
@@ -202,7 +216,7 @@ function selection(view, design, delta = {}) {
   return { ...next, scenario: scenario.id, step: f.id, element: element?.id ?? null,
     inspector: next.inspector === "element" && !element ? "step" : next.inspector };
 }
-export async function makePanel({ store, publisher, evals, readModelLogin }, id) {
+export async function makePanel({ store, publisher, evals, readModelLogin, skillDirectory }, id) {
   const first = id ? await store.read(id) : await store.initial();
   const tour = await practiceSession(store.root);
   const access = trialAccess(readModelLogin);
@@ -225,6 +239,11 @@ export async function makePanel({ store, publisher, evals, readModelLogin }, id)
   }
   async function run(name, args) {
     inputs(name, args);
+    if (name === "get_operator_guide") {
+      check(skillDirectory, "The bundled Studio guides are unavailable.");
+      const file = guideFiles[args.topic ?? "overview"];
+      return { file, content: await readFile(join(skillDirectory, "cli-design-studio", file), "utf8") };
+    }
     if (name === "tutorial") {
       if (args.op === "offer") tour.offer();
       else if (args.op === "start") {
@@ -306,13 +325,13 @@ export async function makePanel({ store, publisher, evals, readModelLogin }, id)
       check(base >= 0 && base <= record.revision, "Select a saved contract revision.");
       const input = { ...args, target: args.target ?? view.evalTarget, reference: base ? await store.read(record.id, base) : undefined };
       if (name === "preview_eval_suite") return evals.suites.preview(record, input);
-      return evals.suites.start(record, { ...input, model: args.model ?? defaultModel }, suitePlan(record, input).trialsPlanned ? access.forRun("model") : {});
+      return evals.suites.start(record, input, suitePlan(record, input).trialsPlanned ? access.forRun("model") : {});
     }
     if (name === "check_eval_fixture") {
       const s = d.scenarios.find(s => s.id === args.scenario); check(s, "Scenario not found.", 404);
       return evals.checkFixture(d, s);
     }
-    if (name === "get_eval_setup") return { ...await evals.setup(), access: access.status() };
+    if (name === "get_eval_setup") return { ...await evals.setup(args), access: access.status() };
     if (name === "prepare_mock_backend") return evals.prepareMock(args.downloadSchemas, false);
     if (name === "get_mock_fixture") {
       const [{ s, f }] = sequenceFor(d, args.scenario, args.frame);
@@ -327,7 +346,7 @@ export async function makePanel({ store, publisher, evals, readModelLogin }, id)
         autoPrepare: true, allowDownloads: args.allowDownloads, ...(live ? { live: { scenario: args.event, host: args.host, organization: args.organization } } : { event: args.event }) });
     }
     if (name === "prepare_issue") return publisher.prepare(record, args.issue);
-    if (name === "save_to_issue") return publisher.publish(record, args.token);
+    if (name === "save_to_issue") return publisher.publish(record, args.token, args.publicSourceReviewed);
     if (name === "export_design") {
       const { format, mode = view.mode } = args;
       const sequence = sequenceFor(d, args.scenario ?? view.scenario, args.step ?? view.step, format === "mp4");

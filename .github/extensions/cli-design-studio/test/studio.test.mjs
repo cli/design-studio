@@ -211,12 +211,14 @@ test("issue save creates once, recovers an ambiguous receipt, and edits the same
   const root = await temp(t), gh = fakeGitHub(), issue = "https://github.com/octo/garden/issues/42", r = sample();
   let service = issuePublisher(root, gh.gh);
   let p = await service.prepare(r, issue); assert.equal(gh.calls.length, 0);
-  gh.makeUncertain(); await assert.rejects(service.publish(r, p.token), /uncertain/);
+  await assert.rejects(service.publish(r, p.token), /full editable source public/);
+  assert.equal(gh.calls.length, 0);
+  gh.makeUncertain(); await assert.rejects(service.publish(r, p.token, true), /uncertain/);
   service = issuePublisher(root, gh.gh);
   p = await service.prepare(r, issue); assert.equal(p.operation, "update");
-  assert.equal((await service.publish(r, p.token)).status, "unchanged");
+  assert.equal((await service.publish(r, p.token, true)).status, "unchanged");
   r.revision++; r.design.title = "Renamed";
-  p = await service.prepare(r, issue); const saved = await service.publish(r, p.token);
+  p = await service.prepare(r, issue); const saved = await service.publish(r, p.token, true);
   assert.equal(saved.number, 1); assert.equal(gh.artifacts.length, 1);
   assert.deepEqual(gh.calls.map(c => c[2]), ["create", "edit"]); assert.equal(gh.artifacts[0].name, "Renamed");
   await assert.rejects(service.publish(r, p.token), /preview changed/);
@@ -228,7 +230,7 @@ test("issue preview is bound to the reviewed revision, remote content and visibi
   let p = await client.prepare(r, issue);
   await assert.rejects(client.publish({ ...r, revision: 2 }, p.token), /preview changed/);
   p = await client.prepare(r, issue); gh.setVisibility("PRIVATE");
-  await assert.rejects(client.publish(r, p.token), /visibility changed/); assert.equal(gh.calls.length, 0);
+  await assert.rejects(client.publish(r, p.token, true), /visibility changed/); assert.equal(gh.calls.length, 0);
   p = await client.prepare(r, issue); await client.publish(r, p.token);
   p = await client.prepare(r, issue); gh.artifacts[0].body += "external edit";
   await assert.rejects(client.publish(r, p.token), /changed after preview/);
@@ -241,7 +243,7 @@ test("public artifact review checks referenced repositories again immediately be
   const client = issuePublisher(await temp(t), async (args, opts) => args[2] === "github.com/octo/seed-data"
     ? JSON.stringify({ visibility: visible ? "PUBLIC" : "PRIVATE" }) : gh.gh(args, opts));
   const p = await client.prepare(r, issue); visible = false;
-  await assert.rejects(client.publish(r, p.token), /non-public repository/);
+  await assert.rejects(client.publish(r, p.token, true), /non-public repository/);
   assert.equal(gh.calls.length, 0);
 });
 test("layers share one undoable history across panels, renderers, clipboard, and exports", async t => {

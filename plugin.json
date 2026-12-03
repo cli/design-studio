@@ -3,6 +3,6 @@
   "description": "A Copilot canvas for designing, reviewing, and evaluating GitHub CLI interactions.",
   "version": "0.1.0",
   "license": "MIT",
-  "extensions": [".github/extensions"],
-  "skills": [".github/extensions/cli-design-studio/skills"]
+  "extensions": ["install"],
+  "skills": ["install/cli-design-studio-canvas/skills"]
 }

@@ -73,7 +73,7 @@ Credentials come only from environment variables. Populate them in the environme
 
 ```sh
 export GH_EVAL_HOST=github.com
-export GH_EVAL_ORG=gh-evals-sandbox
+export GH_EVAL_ORG="${AUTHORIZED_SANDBOX_ORG:?Set your authorized sandbox organization}"
 export GH_EVAL_TOKEN=...
 export GH_EVAL_ACTOR_TOKEN=...
 export COPILOT_GITHUB_TOKEN=...
@@ -92,7 +92,7 @@ Use `RUN_EVALS=evals/run` only when every required token, including any fixture 
 The examples below use:
 
 ```sh
-COMMON=(--live --gh ./bin/gh --model gpt-5.6-luna)
+COMMON=(--live --gh ./bin/gh --model "${MODEL_ID:?Select a model available to your account}")
 ```
 
 Use `caffeinate -i` before `"$RUN_EVALS"` on macOS if the machine may sleep.
@@ -256,7 +256,7 @@ agent model:
 
 ```sh
 GH_EVAL_HOST=github.com \
-GH_EVAL_ORG=gh-evals-sandbox \
+GH_EVAL_ORG="${AUTHORIZED_SANDBOX_ORG:?Set your authorized sandbox organization}" \
 GH_EVAL_TOKEN=... \
 GH_EVAL_ACTOR_TOKEN=... \
 GH_EVAL_FIXTURE_TOKEN=... \

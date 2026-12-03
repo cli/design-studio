@@ -1,0 +1,1362 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "cli-design-studio",
+      "displayName": "CLI design studio",
+      "description": "Design, grade, simulate, and export GitHub CLI interactions; get_operator_guide explains how to use the editor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "actions": [
+        {
+          "name": "get_operator_guide",
+          "description": "Read the bundled Studio instructions, a topic guide or a worked example. Defaults to the overview.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "enum": [
+                  "overview",
+                  "primer",
+                  "authoring",
+                  "verification",
+                  "teaching",
+                  "handoff",
+                  "criteriaExample",
+                  "behaviorExample",
+                  "scenarioExample"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_state",
+          "description": "Read the editable document, selection, Primer palette, and saved design library.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "tutorial",
+          "description": "Offer, start, skip, exit, or finish the interactive tutorial. In practice, perform the indicated ordinary editor action to advance.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "offer",
+                  "start",
+                  "skip",
+                  "exit",
+                  "finish"
+                ]
+              }
+            },
+            "required": [
+              "op"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "new_design",
+          "description": "Create a local design, blank by default or from the captured issue-list example.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string",
+                "enum": [
+                  "blank",
+                  "issue-list",
+                  "pr-create",
+                  "issue-count",
+                  "handoff"
+                ]
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "open_design",
+          "description": "Select an existing library design by ID.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "import_design",
+          "description": "Open a portable design.json. An identical version opens in place; use asCopy for a different version of an existing design.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "record": {
+                "type": "object"
+              },
+              "asCopy": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "record"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "import_handoff",
+          "description": "Open the editable source from a studio ZIP (base64) or issue review HTML (text). Never executes artifact content.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": [
+                  "zip",
+                  "html"
+                ]
+              },
+              "source": {
+                "type": "string"
+              },
+              "asCopy": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "format",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "save_design",
+          "description": "Replace the complete local document, preserving its identity. Requires the revision read.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "design": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "design"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "edit_layer",
+          "description": "Insert, update, duplicate, move, or remove a scenario, frame, output layer, or custom template. Parent is the containing ID; destination is the new parent for moves. Use hidden/locked/name on elements, holdMs on frames, and update for design properties.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "move",
+                  "duplicate",
+                  "remove"
+                ]
+              },
+              "layer": {
+                "type": "string",
+                "enum": [
+                  "design",
+                  "scenario",
+                  "step",
+                  "element",
+                  "custom"
+                ]
+              },
+              "target": {
+                "type": "string"
+              },
+              "parent": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer"
+              },
+              "values": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "brief": {
+                    "type": "string"
+                  },
+                  "help": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 32,
+                    "maximum": 160
+                  },
+                  "criteria": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "effects": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "both",
+                      "tty",
+                      "pipe"
+                    ]
+                  },
+                  "evalOutput": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "tty",
+                      "pipe"
+                    ]
+                  },
+                  "behavior": {
+                    "type": "string",
+                    "enum": [
+                      "screens",
+                      "issue-list",
+                      "issue-count",
+                      "world"
+                    ]
+                  },
+                  "behaviorModel": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "seed": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "outcome": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "issues": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "number": {
+                          "type": "integer"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "number",
+                        "title",
+                        "state"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "send": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Null means unspecified; an empty string means Enter."
+                  },
+                  "exit": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "holdMs": {
+                    "type": "integer",
+                    "minimum": 250,
+                    "maximum": 30000,
+                    "multipleOf": 250
+                  },
+                  "routeFlags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Flags whose use the route grader must observe. Join aliases with |, e.g. --state|-s."
+                  },
+                  "noRequests": {
+                    "type": "boolean",
+                    "description": "Require zero HTTP attempts from this command, not from other commands in the trial."
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "tty": {
+                    "type": "string"
+                  },
+                  "pipe": {
+                    "type": "string"
+                  },
+                  "stream": {
+                    "type": "string",
+                    "enum": [
+                      "stdout",
+                      "stderr"
+                    ]
+                  },
+                  "flag": {
+                    "type": "string"
+                  },
+                  "props": {
+                    "type": "object",
+                    "description": "Typed Primer inputs. See palette[].props. For selects: question, options (strings), selected (zero-based), and checked (indexes, multi only). Update only changed fields."
+                  },
+                  "mockFixture": {
+                    "type": "object",
+                    "description": "Synthetic ghmock repository, colorLabels, and named arrays of JSON API responses."
+                  },
+                  "style": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "plain",
+                      "bold",
+                      "muted",
+                      "cyan",
+                      "green",
+                      "red",
+                      "yellow",
+                      "blue",
+                      "magenta"
+                    ]
+                  },
+                  "criterion": {
+                    "type": "string"
+                  },
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "locked": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "op",
+              "layer"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "import_gherkin",
+          "description": "Append editable scenarios from .feature text or fenced Markdown.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "set_baseline",
+          "description": "Record the current modeled pipe contracts, or supply observed frames in the get_report contracts shape.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "source": {
+                "type": "string"
+              },
+              "frames": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "restore_revision",
+          "description": "Restore an earlier revision as a new local revision.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "previous": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "previous"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "undo",
+          "description": "Undo one document edit without erasing any saved revision.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "redo",
+          "description": "Redo one undone edit unless a new edit has branched history.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "copy_layer",
+          "description": "Copy one output layer and its custom template to this panel's clipboard.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "target": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "target"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "paste_layer",
+          "description": "Paste an independent copy into a frame, including any needed custom template.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "parent": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "parent"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_history",
+          "description": "Read the most recent 30 revisions. Supply before to page back.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "integer"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "navigate",
+          "description": "Select editor state without changing the design. *Open flags and timeline fold panes to a header; *Hidden flags remove them entirely. panelsHidden temporarily hides the layout without losing individual choices. Dimensions are preferred CSS pixels.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "tab": {
+                "type": "string",
+                "enum": [
+                  "editor",
+                  "review",
+                  "evals",
+                  "exports"
+                ]
+              },
+              "scenario": {
+                "type": "string"
+              },
+              "step": {
+                "type": "string"
+              },
+              "element": {
+                "type": "string"
+              },
+              "inspector": {
+                "type": "string",
+                "enum": [
+                  "design",
+                  "scenario",
+                  "step",
+                  "element"
+                ]
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "tty",
+                  "stdout",
+                  "stderr"
+                ]
+              },
+              "playing": {
+                "type": "boolean"
+              },
+              "tool": {
+                "type": "string",
+                "enum": [
+                  "move",
+                  "type",
+                  "hand",
+                  "zoom"
+                ]
+              },
+              "zoom": {
+                "type": "string",
+                "enum": [
+                  "25",
+                  "50",
+                  "75",
+                  "100",
+                  "125",
+                  "150",
+                  "200",
+                  "fit"
+                ]
+              },
+              "dock": {
+                "type": "string",
+                "enum": [
+                  "properties",
+                  "history"
+                ]
+              },
+              "rulers": {
+                "type": "boolean"
+              },
+              "toolsOpen": {
+                "type": "boolean"
+              },
+              "boardOpen": {
+                "type": "boolean"
+              },
+              "toolboxOpen": {
+                "type": "boolean"
+              },
+              "layersOpen": {
+                "type": "boolean"
+              },
+              "inspectorOpen": {
+                "type": "boolean"
+              },
+              "timeline": {
+                "type": "boolean"
+              },
+              "toolsHidden": {
+                "type": "boolean"
+              },
+              "optionsHidden": {
+                "type": "boolean"
+              },
+              "boardHidden": {
+                "type": "boolean"
+              },
+              "toolboxHidden": {
+                "type": "boolean"
+              },
+              "layersHidden": {
+                "type": "boolean"
+              },
+              "inspectorHidden": {
+                "type": "boolean"
+              },
+              "timelineHidden": {
+                "type": "boolean"
+              },
+              "panelsHidden": {
+                "type": "boolean"
+              },
+              "toolsWidth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "railWidth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "railHeight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "boardHeight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "boardWidth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "dockWidth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "dockHeight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "layersHeight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "layersWidth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "timelineHeight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "panX": {
+                "type": "integer"
+              },
+              "panY": {
+                "type": "integer"
+              },
+              "filter": {
+                "type": "string"
+              },
+              "evalTarget": {
+                "type": "string",
+                "enum": [
+                  "design",
+                  "implementation"
+                ]
+              },
+              "evalBase": {
+                "type": "integer"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reset_pane_layout",
+          "description": "Restore default pane sizes and visibility. Does not change the document, selection, zoom, or history.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_preview",
+          "description": "Read the selected frame's SVG, exact output and exit status; no command is executed.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_report",
+          "description": "Grade the current document against Primer and compare its pipe contracts with the baseline.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "export_design",
+          "description": "Write a full-design handoff ZIP, editable JSON, Gherkin, HTML, a selected SVG/PNG frame, or one selected scenario as MP4.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "zip",
+                  "json",
+                  "feature",
+                  "html",
+                  "svg",
+                  "png",
+                  "mp4"
+                ]
+              },
+              "scenario": {
+                "type": "string"
+              },
+              "step": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "tty",
+                  "stdout",
+                  "stderr"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "format"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "prepare_issue",
+          "description": "Preview the full content and destination visibility. Does not publish.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "issue": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "issue"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "save_to_issue",
+          "description": "Publish a reviewed issue preview once. For a PUBLIC destination also set publicSourceReviewed after the user approves disclosure of the full editable source, including hidden layers and fixture files.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "token": {
+                "type": "string"
+              },
+              "approved": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "publicSourceReviewed": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "token",
+              "approved"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "run_eval",
+          "description": "Run one scenario against the design CLI or the selected implementation. Requires model quota approval.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "scenario": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "design",
+                  "implementation"
+                ]
+              },
+              "model": {
+                "type": "string"
+              },
+              "approved": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "allowDownloads": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "scenario",
+              "model",
+              "approved"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "preview_eval_suite",
+          "description": "Preview one native trial per scenario. Select design or implementation and optionally freeze earlier expectations with referenceRevision. Reads no credentials.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "scenario": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "design",
+                  "implementation"
+                ]
+              },
+              "referenceRevision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "run_eval_suite",
+          "description": "Run the native gh-agent harness against the design CLI or the selected implementation. A reference revision freezes old cases while new cases use current expectations. Requires panel-granted model access and explicit quota approval.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "scenario": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "design",
+                  "implementation"
+                ]
+              },
+              "referenceRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "model": {
+                "type": "string"
+              },
+              "allowDownloads": {
+                "type": "boolean"
+              },
+              "expectedMaxConcurrency": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "approved": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "approved"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_eval_suites",
+          "description": "Read recent run summaries with per-scenario and per-frame grades, progress and revision.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_eval_result",
+          "description": "Read the recorded evidence for one trial ID in the open design.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_eval_scenario",
+          "description": "Read the prompt, grading criteria, expected effects, and ordered step expectations saved for a trial in this design. Does not read the latest scenario as a substitute.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_eval_log",
+          "description": "Read a trial's redacted raw log. Set structured to include recorded commands, output streams, exit codes, key event IDs, and grader findings. Works during and after a run.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "string"
+              },
+              "structured": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "open_eval_log",
+          "description": "Show Run details without starting an eval. Choose Summary, Scenario, Raw log or Evidence. On Scenario, expectedStep opens a one-based expected operation.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "string"
+              },
+              "tab": {
+                "type": "string",
+                "enum": [
+                  "summary",
+                  "scenario",
+                  "raw",
+                  "evidence"
+                ]
+              },
+              "expectedStep": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              },
+              "filter": {
+                "type": "string",
+                "enum": [
+                  "key",
+                  "all",
+                  "failed"
+                ]
+              }
+            },
+            "required": [
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "set_eval_concurrency",
+          "description": "Save the maximum number of concurrent isolated scenario trials for future studio runs. Defaults to 10. Does not launch trials or change a running suite.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "maxConcurrency": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "maxConcurrency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "stop_eval_suite",
+          "description": "Stop queued trials in this run. Already-started trials finish and retain their grades and logs.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_mock_fixture",
+          "description": "Read the effective synthetic GitHub fixture for a frame. Use edit_layer to save a custom scenario mockFixture.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "scenario": {
+                "type": "string"
+              },
+              "frame": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "scenario",
+              "frame"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "prepare_mock_backend",
+          "description": "Build missing local CLI tools from cached Go dependencies. Download public API schemas only if explicitly approved.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "approved": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "downloadSchemas": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "approved",
+              "downloadSchemas"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "event_cases",
+          "description": "List checked-in event evals available for an implemented candidate.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "run_event_eval",
+          "description": "Run a checked-in scenario through the same native harness. ghmock is the default. Live requires separate organization and resource authorization.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "scenario": {
+                "type": "string"
+              },
+              "event": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "backend": {
+                "type": "string",
+                "enum": [
+                  "ghmock",
+                  "live"
+                ]
+              },
+              "host": {
+                "type": "string"
+              },
+              "organization": {
+                "type": "string"
+              },
+              "approved": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "allowDownloads": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "scenario",
+              "event",
+              "model",
+              "approved"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_evals",
+          "description": "Read saved trial status, evidence, and grader results. Set standaloneOnly to exclude grouped checks.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "standaloneOnly": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_eval_setup",
+          "description": "Read runner readiness, panel grants and the current session's suggested model ID. Set includeModel to false to skip model lookup. Never returns credentials.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "includeModel": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "check_eval_fixture",
+          "description": "Probe one implementation scenario on local synthetic data before using model quota. Never calls live GitHub.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "scenario": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "scenario"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

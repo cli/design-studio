@@ -15,12 +15,13 @@ import { schemas } from "../../../evals/ghmock/transport.mjs";
 
 for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one, inspect grades and approve a model login only on demand`, async t => {
   const root = await mkdtemp(join(tmpdir(), "studio-evals-")); t.after(() => rm(root, { recursive: true, force: true }));
-  let logins = 0, models = 0;
+  let logins = 0, models = 0, sessionModel = "fixture-chat";
   const token = "fixture-model-only";
-  const evals = evaluations(root, { verifyLive: () => assert.fail("Unexpected GitHub request"),
+  const evals = evaluations(root, { verifyLive: () => assert.fail("Unexpected GitHub request"), readSessionModel: async () => ({modelId:sessionModel}),
     readyModel: async () => {}, readyMock: async () => assert.fail("No network setup in browser tests"),
     launch(bin, args, opts) {
       models++; assert.equal(opts.env.COPILOT_GITHUB_TOKEN, token); assert.ok(!opts.env.GH_EVAL_TOKEN && !opts.env.GH_TOKEN);
+      assert.equal(args[args.indexOf("--model") + 1], "fixture-control");
       assert.match(bin, /\/run-evals$/); assert.ok(!args.includes("--live"));
       return spawn(bin, args, { ...opts, env: { ...opts.env, HOME: root, NODE_OPTIONS: "--import=" + new URL("../../../evals/testdata/controls/model.mjs", import.meta.url).href,
         GHMOCK_GRAPHQL_SCHEMA: schemas.graphql, GHMOCK_REST_SCHEMA: schemas.rest } });
@@ -51,10 +52,18 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
   await settings.click();
   await all.click(); await dialog.getByRole("heading", { name: "Run agent eval" }).waitFor();
   assert.equal(await dialog.locator("[name=modelSource]").inputValue(), "gh");
-  assert.equal(await dialog.locator("[name=model]").inputValue(), options.defaultModel);
+  const modelField = page.locator("dialog[open] input[name=model]");
+  assert.equal(await modelField.inputValue(), "fixture-chat");
   assert.match(await dialog.textContent(), /3 agent trials.*up to 2 at once/); assert.equal(logins, 0); await cancel();
+  sessionModel = undefined;
+  await all.click(); assert.equal(await modelField.inputValue(), "");
+  assert.equal(await modelField.evaluate(input => input.validity.valueMissing), true);
+  await modelField.fill("manual-model"); assert.equal(await modelField.inputValue(), "manual-model");
+  await cancel(); assert.equal(logins, 0);
   if (!options.mock.missing.length && !options.harness.length) {
-    await all.click(); await dialog.locator("[name=model]").fill("fixture-control"); await submit();
+    sessionModel = "fixture-control";
+    await all.click(); assert.equal(await modelField.inputValue(), sessionModel);
+    sessionModel = "fixture-new-chat"; await submit();
     await page.locator(".eval-summary").filter({ hasText: "3 of 3 passed" }).waitFor({ timeout: 75000 });
     assert.equal(await page.locator(".eval-item summary [data-grade=passed]").count(), 3); assert.equal(logins, 1);
     await page.locator('[data-disclosure=advanced] > summary').click();
@@ -62,7 +71,8 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
     const input = dialog.locator("[name=fixture]"), fixture = JSON.parse(await input.inputValue());
     fixture.responses["graphql IssueList"][0].body.data.repository.issues.nodes[0].title = "Renamed in fixture";
     await input.fill(JSON.stringify(fixture)); await submit(); await page.locator("dialog").waitFor({ state: "hidden" });
-    await row.getByRole("button", { name: /^Run / }).click(); await dialog.locator("[name=model]").fill("fixture-control"); await submit();
+    await row.getByRole("button", { name: /^Run / }).click(); assert.equal(await modelField.inputValue(), "fixture-new-chat");
+    await modelField.fill("fixture-control"); await submit();
     await page.locator(".eval-summary").filter({ hasText: "0 of 3 passed · 1 failed · 2 not run" }).waitFor();
     await row.locator("summary").click(); assert.match(await row.locator(".eval-outcome").innerText(), /of 3 graders passed\. Failed: Task/);
     assert.equal(await row.locator("pre").count(),0);
@@ -104,6 +114,8 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
     await dialog.getByRole("button",{name:"Close details"}).click(); assert.equal(models,4);
     const savedSuites=await panel.dispatch("get_eval_suites");assert.equal(savedSuites.length,2);
     const run=savedSuites[0].rows[0].units[0].run;
+    assert.ok(savedSuites.every(s => s.model === "fixture-control"));
+    assert.equal((await panel.dispatch("get_eval_result", {run})).model, "fixture-control");
     await assert.rejects(panel.dispatch("open_eval_log",{run,tab:"scenario",expectedStep:2}),/Expected step not found/);
     await panel.dispatch("open_eval_log",{run,tab:"scenario",expectedStep:1});
     await dialog.locator('[data-expected-step="1"][open]').waitFor();
@@ -120,11 +132,15 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
     await page.getByRole("button", { name: "Choose account" }).waitFor();
   }
   const advanced = page.locator("[data-disclosure=advanced]"); if (!await advanced.evaluate(d => d.open)) await advanced.locator("summary").click();
+  sessionModel = "fixture-repo-model";
+  await page.locator('[data-act="event-mock"]').click(); assert.equal(await modelField.inputValue(), sessionModel); await cancel();
   await page.getByRole("button", { name: "Authorize sandbox…" }).click();
   await dialog.locator("[name=modelSource]").selectOption("token"); await dialog.locator("[name=modelToken]").fill("manual-model-token");
   await dialog.locator("[name=organization]").fill("fixture-org"); await dialog.locator("[name=subscriber]").fill("synthetic-browser-subscriber");
   await dialog.locator("[name=actor]").fill("synthetic-browser-actor"); await dialog.getByRole("checkbox").check(); await submit();
+  sessionModel = "fixture-live-model";
   await page.getByRole("button", { name: "Run on live GitHub…" }).click(); await dialog.getByRole("heading", { name: "Run live GitHub trial" }).waitFor();
+  assert.equal(await modelField.inputValue(), sessionModel);
   assert.match(await dialog.textContent(), /github.com\/fixture-org/); await cancel();
   await page.getByRole("button", { name: "Disable live trials" }).click(); await page.getByRole("button", { name: "Authorize sandbox…" }).waitFor();
   assert.equal((await panel.dispatch("get_eval_setup")).access.modelSupplied, false);

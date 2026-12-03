@@ -98,7 +98,7 @@ async function refresh() {
   const latest = await rpc("get_state");
   const tab = latest.view.tab;
   if (tab === "review") report = await rpc("get_report");
-  if (tab === "evals") [suites, trials, evalSetup, latest.evalHistory] = await Promise.all([rpc("get_eval_suites"), rpc("get_evals", { standaloneOnly: true }), rpc("get_eval_setup"), rpc("get_history")]);
+  if (tab === "evals") [suites, trials, evalSetup, latest.evalHistory] = await Promise.all([rpc("get_eval_suites"), rpc("get_evals", { standaloneOnly: true }), rpc("get_eval_setup", { includeModel:false }), rpc("get_history")]);
   if (tab === "editor" && latest.view.dock === "history") historyRows = await rpc("get_history");
   if (editCount !== before) { notice("Your new property edits have not been saved."); return; }
   if (state?.id !== latest.id || state?.view.element !== latest.view.element || latest.view.tool !== "type") typeEditing = false;
@@ -268,10 +268,10 @@ function reviewTab() {
 }
 const formats = [["json", "Editable design", "Reopen this revision in another studio."], ["feature", "Gherkin criteria", "Feature and scenarios as a .feature file."],
   ["svg", "Frame snapshot", "Scalable terminal artwork for the selected frame and stream."], ["png", "PNG snapshot", "Raster artwork using local Chrome or Chromium."],
-  ["mp4", "Scenario video", "Only the selected scenario, using each frame’s hold time."], ["html", "Standalone review", "A self-contained, read-only visual design document."]];
+  ["mp4", "Scenario video", "Only the selected scenario, using each frame’s hold time."], ["html", "Standalone review", "Includes the entire editable source, not just the rendered frames."]];
 function exportTab() {
   return `<div class="stack"><section class="handoff"><div>${glyph("package")}<h2>Implementation handoff</h2>
-    <p>One ZIP for the next implementer: the editable design, Gherkin, terminal frames, exact streams and design review.</p>
+    <p>The ZIP, JSON and HTML include hidden layers, baselines and fixture file contents. For a visual-only handoff, export a frame snapshot or scenario video.</p>
     <button class="primary" data-export="zip">Export ZIP</button></div><div><h2>Issue artifact</h2>
     <p>Preview a copy on an issue. Later saves update the same artifact.</p>${button("issue", "Save to issue…")}</div></section>
     <section class="group"><h2>Individual files</h2><label>Scenario <select id="export-scenario">${doc().scenarios.map(s => `<option value="${e(s.id)}"${s === scenario() ? " selected" : ""}>${e(s.title)}</option>`).join("")}</select></label><p class="hint">${e(step().title)} · ${e(view().mode)} · revision ${state.revision}</p>
@@ -450,8 +450,7 @@ dialog.addEventListener("close", clearSecretInputs);
 const password = (key, label, required) => field(key, label, "", {
   type: "password", attrs: `autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" ${required ? "required" : ""}`,
 });
-function accountFields() {
-  const { modelSupplied, modelSource } = evalSetup.access;
+function accountFields({ modelSupplied, modelSource } = evalSetup.access) {
   return field("modelSource", "Model account", modelSupplied ? "keep" : "gh", { choices: [
     ...(modelSupplied ? [["keep", modelSource === "gh" ? "Current GitHub CLI login" : "Current model token"]] : []),
     ["gh", "Use my GitHub CLI login"], ["token", "Use a separate model token"],
@@ -466,24 +465,27 @@ dialog.addEventListener("change", ev => {
 function accountInput(fields) {
   return { modelSource: fields.modelSource, ...(fields.modelSource === "token" ? { modelToken: fields.modelToken } : {}) };
 }
-async function enableModel(fields) {
+async function enableModel(fields, access) {
   clearSecretInputs();
-  if (fields.modelSource !== "keep" || !evalSetup.access.modelEnabled)
+  if (fields.modelSource !== "keep" || !access.modelEnabled)
     await post("trial-access", { kind: "model", enabled: true, ...accountInput(fields) });
 }
 const downloadsNote = "<p>The studio will prepare missing tools automatically. This can download the pinned CLI source, locked packages, Go modules, or public API schemas. No login is used for preparation.</p>";
-function needsPrep(method) {
-  if (method === "live") return evalSetup.live.length > 0;
-  if (method === "design") return evalSetup.harness.length > 0 || evalSetup.mock.canPrepare || evalSetup.designCandidateMissing;
-  return evalSetup.harness.length > 0 || evalSetup.mock.canPrepare;
+const modelField = setup => field("model", "Model", setup.defaultModel, { attrs: 'required placeholder="Enter a model ID available to your Copilot account" maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._\\/\\-]{0,99}"' }) +
+  `<p class="small">${e(setup.modelHint)}</p>`;
+function needsPrep(method, setup) {
+  if (method === "live") return setup.live.length > 0;
+  if (method === "design") return setup.harness.length > 0 || setup.mock.canPrepare || setup.designCandidateMissing;
+  return setup.harness.length > 0 || setup.mock.canPrepare;
 }
 async function runScope(id) {
   ensureSaved();
   const input = { ...version(), target: view().evalTarget, referenceRevision: view().evalBase, ...(id ? { scenario: id } : {}) };
   const plan = await rpc("preview_eval_suite", input), model = plan.trialsPlanned > 0;
-  const downloads = model && needsPrep(plan.backend);
+  const confirmation = model && await rpc("get_eval_setup");
+  const downloads = model && needsPrep(plan.backend, confirmation);
   const start = async fields => {
-    if (model) await enableModel(fields);
+    if (model) await enableModel(fields, confirmation.access);
     await rpc("run_eval_suite", { ...input, ...(model ? { model: fields.model } : {}), expectedMaxConcurrency: plan.maxConcurrency,
       allowDownloads: downloads, approved: true });
     notice(""); await refresh();
@@ -493,7 +495,7 @@ async function runScope(id) {
   formDialog("Run agent eval", `<p><strong>${e(scope)}</strong> · Revision ${plan.revision}</p>` +
     (plan.referenceRevision ? `<p>Existing scenarios keep their expectations from r${plan.referenceRevision}. New scenarios use r${plan.revision}.</p>` : "") +
     (model ? `<p>${count(plan.trialsPlanned, "agent trial")} using the repository harness${plan.trialsPlanned > 1 ? `, up to ${Math.min(plan.maxConcurrency, plan.trialsPlanned)} at once` : ""}. Target: ${plan.target === "design" ? "Design CLI" : "Selected implementation"}. The agent and independent reviewer use model quota. No live GitHub writes.</p>` +
-      field("model", "Model", evalSetup.defaultModel, { attrs: "required" }) + accountFields() : "") + (downloads ? downloadsNote : ""),
+      modelField(confirmation) + accountFields(confirmation.access) : "") + (downloads ? downloadsNote : ""),
   model ? "Approve and run" : "Prepare and run", start);
 }
 async function trialSettings(kind) {
@@ -622,13 +624,17 @@ async function fileBase64(file) {
 }
 async function publishPreview(issue) {
   const p = await rpc("prepare_issue", { ...version(), issue });
+  const isPublic = p.visibility === "PUBLIC";
   formDialog(`${p.operation === "update" ? "Update" : "Create"} issue artifact`,
     `<p><strong>${e(p.visibility)} repository</strong> · ${e(p.issue)}</p><p>${e(p.name)} · local revision ${p.revision}${p.number ? ` · artifact ${p.number}` : ""}</p>
-    <details><summary>Exact artifact content</summary><textarea rows="12" readonly>${e(p.body)}</textarea></details>
-    <p>The editable source includes hidden layers and the baseline, not just the visible terminal.</p>
-    <label class="check"><input name="reviewed" type="checkbox" required> I reviewed the full content for private information and approve publishing it to this issue.</label>`,
-    p.operation === "update" ? "Update artifact" : "Create artifact", async () => {
-      const r = await rpc("save_to_issue", { ...version(), token: p.token, approved: true });
+    <details${isPublic ? " open" : ""}><summary>Exact artifact content</summary><textarea rows="12" readonly>${e(p.body)}</textarea></details>
+    <p>The editable source includes hidden layers, baselines, fixture responses and seeded file contents. Review those values, not just the visible terminal.</p>
+    <label class="check"><input name="reviewed" type="checkbox" required> ${isPublic
+      ? "I reviewed the editable source and approve making all of it public on this issue."
+      : "I reviewed the full content and approve publishing it to this issue."}</label>`,
+    p.operation === "update" ? "Update artifact" : "Create artifact", async fields => {
+      const r = await rpc("save_to_issue", { ...version(), token: p.token, approved: true,
+        ...(isPublic && fields.reviewed === "on" ? {publicSourceReviewed:true} : {}) });
       notice(`Artifact ${r.number} ${r.status}: ${r.url}`);
     });
 }
@@ -738,14 +744,16 @@ async function act(name) {
     "Save fixture", a => layer("update", "scenario", { target: s.id, values: { mockFixture: JSON.parse(a.fixture) } }));
   }
   if (name === "event-eval" || name === "event-mock") {
-    const live = name === "event-eval", cases = await rpc("event_cases"), downloads = needsPrep(live ? "live" : "ghmock");
-    const target = live ? { host: evalSetup.access.live.host, organization: evalSetup.access.live.organization } : {};
+    const live = name === "event-eval", [cases, confirmation] = await Promise.all([rpc("event_cases"), rpc("get_eval_setup")]);
+    const downloads = needsPrep(live ? "live" : "ghmock", confirmation);
+    if (live && !confirmation.access.live) throw new Error("Authorize the live sandbox before starting a trial.");
+    const target = live ? { host: confirmation.access.live.host, organization: confirmation.access.live.organization } : {};
     return formDialog(live ? "Run live GitHub trial" : "Run repository scenario", `<p>Run the normal event scenario through the repository harness. ${live ?
       `The runner creates and deletes real repositories in <strong>${e(target.host)}/${e(target.organization)}</strong>.` : "The agent uses a local GitHub fixture."} Both the agent and reviewer use model quota.</p>` +
       field("event", "Checked-in scenario", cases[0], { choices: opts(...cases) }) +
-      field("model", "Model", evalSetup.defaultModel, { attrs: "required" }) + (downloads ? downloadsNote : "") +
-      (live ? '<label class="check"><input type="checkbox" required> I authorize live resources in the displayed sandbox.</label>' : accountFields()), "Approve and run",
-    async a => { if (!live) await enableModel(a); await rpc("run_event_eval", { ...version(), event: a.event, model: a.model, backend: live ? "live" : "ghmock",
+      modelField(confirmation) + (downloads ? downloadsNote : "") +
+      (live ? '<label class="check"><input type="checkbox" required> I authorize live resources in the displayed sandbox.</label>' : accountFields(confirmation.access)), "Approve and run",
+    async a => { if (!live) await enableModel(a, confirmation.access); await rpc("run_event_eval", { ...version(), event: a.event, model: a.model, backend: live ? "live" : "ghmock",
       scenario: scenario().id, ...target, allowDownloads: downloads, approved: true }); await refresh(); });
   }
   if (name === "issue") return formDialog("Save design to issue", field("issue", "Full issue URL", "", { type: "url", attrs: "required" }) +

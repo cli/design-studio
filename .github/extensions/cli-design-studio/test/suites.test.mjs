@@ -106,6 +106,8 @@ test("a model infrastructure error stops further spending and cannot become a de
     } });
   await suites.setConcurrency(1);
   await assert.rejects(suites.start(record, { model }), /Approve/);
+  await assert.rejects(suites.start(record, {}, { COPILOT_GITHUB_TOKEN: token }), /explicit model ID/);
+  assert.deepEqual(prep, []); assert.deepEqual(calls, []);
   const started = await suites.start(record, { model, allowDownloads: true }, { COPILOT_GITHUB_TOKEN: token });
   const end = await finished(suites, record.id, started.id);
   assert.equal(end.counts.blocked, 3); assert.equal(end.counts.failed, 0); assert.equal(calls.length, 1);

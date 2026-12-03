@@ -43,6 +43,11 @@ Read `get_eval_setup`, then `preview_eval_suite` with the current `id`,
 `revision`, explicit `target`, and **one scenario ID** unless all were requested.
 Check `trialsPlanned`, blocked rows, the model choice and `maxConcurrency`.
 Omitting `scenario` selects all. Previewing is not a grant to spend quota.
+If the plan includes model trials, pass the `model` ID the user approves.
+`get_eval_setup.defaultModel` suggests the current Copilot session's selection,
+or an empty string when unavailable. The dialog lets the user override it.
+Auto is a routing choice; use a fixed model for comparisons. Live event trials also require
+an explicitly authorized organization; there is no default live destination.
 Use `run_eval_suite` only after approval for that scope and model; pass the
 previewed `expectedMaxConcurrency`. Let the user grant model access through
 the panel. Do not fetch a personal token for the candidate, fixture or actor.

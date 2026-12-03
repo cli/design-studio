@@ -24,6 +24,11 @@ The worked example has three inputs: [acceptance criteria](examples/handoff.feat
 [scenario task and expectations](examples/handoff-scenario.json). Read only
 the guides needed for the request.
 
+If you're reading this through the canvas rather than a named skill, call
+`get_operator_guide` with `topic` set to `primer`, `authoring`, `verification`,
+`teaching` or `handoff`. For the example inputs, use `criteriaExample`,
+`behaviorExample` and `scenarioExample`.
+
 ## Connect and find the right design
 
 1. Call `list_canvas_capabilities` with `{"canvasId":"cli-design-studio"}`. Use

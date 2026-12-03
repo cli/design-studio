@@ -5,8 +5,8 @@ import { designSurface, operationFrames, promptControls, routeFor, transcript } 
 import { fixtureFor } from "./mock-fixture.mjs";
 import { writeEvalJson } from "./eval-log.mjs";
 
-export const defaultModel = "gpt-5.6-luna"; // The model used in evals/running-evals.md.
 const defaultConcurrency = 10;
+export const validModelId = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(value);
 function checkedConcurrency(value) {
   check(Number.isSafeInteger(value) && value >= 1, "Max eval concurrency must be a positive whole number.");
   return value;
@@ -129,8 +129,9 @@ export function scenarioSuites(root, { runTrial, prepare, busy, changed = () => 
     check(!current && !busy(), "Another eval is running. Wait for it to finish.", 409);
     check(options.expectedMaxConcurrency === undefined || plan.maxConcurrency === options.expectedMaxConcurrency,
       "Max eval concurrency changed. Open the run confirmation again.", 409);
-    check(!plan.trialsPlanned || /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,99}$/.test(options.model ?? "") && credentials.COPILOT_GITHUB_TOKEN,
-      "Approve a model and account first.");
+    check(!plan.trialsPlanned || validModelId(options.model),
+      "Choose an explicit model ID available to your Copilot account.");
+    check(!plan.trialsPlanned || credentials.COPILOT_GITHUB_TOKEN, "Approve model access before running.");
     const suite = { ...plan, id: key(), model: options.model ?? null, status: "running",
       phase: "Preparing runner", started: new Date().toISOString() };
     const dir = folder(suite.design), path = join(dir, suite.id + ".json");

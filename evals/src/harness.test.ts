@@ -370,7 +370,7 @@ test("unfinished journals are reported, while cleaned or absent journals are not
   await writeFile(join(root, "run-b", "pull-after-merge-skill-off-1", "resources.json"), "not json");
   await writeFile(join(root, "stray-file"), "ignored");
   const nested = join(root, "skill-on", "2026-10-29T15-22-33-723Z", "notify-review", "notify-review",
-    "gpt-5.6-luna", "trial-1", "executor-artifacts");
+    "fixture-model", "trial-1", "executor-artifacts");
   await mkdir(nested, { recursive: true });
   await writeFile(join(nested, "resources.json"), JSON.stringify(journal(false)));
   assert.deepEqual(await unfinishedJournals(root), [
@@ -678,7 +678,7 @@ test("entrypoints list cases without credentials", async t => {
     assert.match(listed.stdout, expected);
   }
   for (const args of [["--live", "--", "--list"], ["--live", "--model", "--list", "notify-review"]]) {
-    await assert.rejects(exec(launcher, args, { env: launcherEnv }), /Set GH_EVAL_TOKEN/);
+    await assert.rejects(exec(launcher, args, { env: launcherEnv }), /Set GH_EVAL_ORG/);
   }
 });
 
@@ -688,7 +688,12 @@ test("live launches need no actor token, and an actor token becomes the default 
   const runner = join(root, "runner");
   await writeFile(runner, "#!/bin/sh\nprintf '%s|%s' \"${GH_EVAL_ACTOR_TOKEN:-}\" \"${GH_EVAL_FIXTURE_TOKEN:-}\"\n", { mode: 0o700 });
   const launcher = fileURLToPath(new URL("../../run-evals", import.meta.url));
-  const base = { ...env, GH_EVAL_RUNNER: runner, GH_EVAL_TOKEN: "user", COPILOT_GITHUB_TOKEN: "model" };
+  const base = { ...env, GH_EVAL_RUNNER: runner, GH_EVAL_TOKEN: "user", COPILOT_GITHUB_TOKEN: "model", GH_EVAL_ORG: "fixture-org" };
+  for (const org of ["", " ", "not/an/org", "-invalid", "a".repeat(40)]) {
+    for (const args of [["--live"], ["--live", "--cleanup", "not-read.json"]]) {
+      await assert.rejects(exec(launcher, args, { env: { ...base, GH_EVAL_ORG: org } }), /Set GH_EVAL_ORG/);
+    }
+  }
   assert.equal((await exec(launcher, ["--live"], { env: base })).stdout, "|");
   assert.equal((await exec(launcher, ["--live"], { env: { ...base, GH_EVAL_ACTOR_TOKEN: "actor" } })).stdout, "actor|actor");
   await assert.rejects(exec(launcher, ["--live"], { env: { ...base, GH_EVAL_ACTOR_TOKEN: "two tokens" } }),

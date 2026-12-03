@@ -52,7 +52,7 @@ if [ "$gh_requested" = true ]; then
     exit 2
   fi
   if [ ! -f "$gh_path" ]; then
-    printf 'gh binary does not exist: %s\nRun make from the repository root, or supply another built binary with --gh.\n' "$gh_path" >&2
+    printf 'gh binary does not exist: %s\nPrepare the candidate or supply another built binary with --gh.\n' "$gh_path" >&2
     exit 2
   fi
   if [ ! -x "$gh_path" ]; then
@@ -62,12 +62,15 @@ if [ "$gh_requested" = true ]; then
 fi
 
 export GH_EVAL_HOST=${GH_EVAL_HOST:-github.com}
-export GH_EVAL_ORG=${GH_EVAL_ORG:-gh-evals-sandbox}
 
 fail() {
   printf '%s\n' "$*" >&2
   exit 2
 }
+
+if [[ ! "${GH_EVAL_ORG:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]; then
+  fail 'Set GH_EVAL_ORG to the explicitly authorized live GitHub organization. No trial or cleanup ran.'
+fi
 
 check_token() {
   if [[ -z "$2" || "$2" == *[[:space:]]* ]]; then

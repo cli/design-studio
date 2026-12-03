@@ -1,0 +1,14 @@
+{
+  "name": "design-studio",
+  "owner": {
+    "name": "CLI Design Studio"
+  },
+  "plugins": [
+    {
+      "name": "cli-design-studio",
+      "source": "./",
+      "description": "Design, review, and evaluate GitHub CLI interactions in a Copilot canvas.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,8 +1,10 @@
 # Hand off a design
 
-Use the smallest artifact that answers the request. A screenshot is good for a
-visual review; a fresh implementation agent needs the **ZIP**, not just the
-picture. Export locally first. `export_design` takes `id`, `revision` and
+Use the smallest artifact that answers the request. For visual-only sharing,
+use SVG, PNG or MP4. HTML, JSON and the implementation ZIP include the whole
+editable design: hidden layers, baselines, fixture responses and seeded file
+contents. Hiding a layer does not redact it. Export locally first.
+`export_design` takes `id`, `revision` and
 `format`; its result includes a local `path`, a panel `download` and `bytes`.
 Do not treat a panel download URL as a public or permanent link.
 
@@ -44,5 +46,9 @@ including the embedded editable design, fixture data and links. Keep private
 sources and credentials out of anything public. A preview is not permission
 to publish. After the user approves that destination and content, use
 `save_to_issue` with the preview's token, the same version and `approved: true`.
+For a `PUBLIC` preview, also set `publicSourceReviewed: true` only after the
+user approves making **the full editable source** public on that specific issue.
+Approval to share a visual mockup is not approval to share hidden layers or
+fixture contents. Use a frame snapshot instead if that was the request.
 If anything changes, preview again. If a write is unconfirmed, inspect the
 destination before doing anything else; do not retry an uncertain create.

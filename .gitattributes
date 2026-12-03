@@ -1,0 +1,2 @@
+# Review the canonical sources and plain inventory instead of base64 in diffs.
+install/cli-design-studio-canvas/sources/*.zlib.b64 text eol=lf -diff -merge linguist-generated=true

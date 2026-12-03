@@ -58,7 +58,7 @@ evals/replay evals/testdata/replays/persistent-review-loop.json
 
 ```sh
 GH_EVAL_HOST=github.com \
-GH_EVAL_ORG=gh-evals-sandbox \
+GH_EVAL_ORG="${AUTHORIZED_SANDBOX_ORG:?Set your authorized sandbox organization}" \
 GH_EVAL_TOKEN=... \
 GH_EVAL_ACTOR_TOKEN=... \
 evals/smoke --live --gh ./bin/gh

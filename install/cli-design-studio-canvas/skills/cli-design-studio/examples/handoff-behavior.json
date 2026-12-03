@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "path": ["handoff", "create"],
+      "description": "Create a handoff and print its assigned number.",
+      "resource": "handoffs",
+      "operation": "create",
+      "fields": ["number", "title"],
+      "output": "number",
+      "flags": [
+        {"name": "title", "short": "t", "field": "title", "help": "Title of the handoff", "required": true}
+      ]
+    },
+    {
+      "path": ["handoff", "view"],
+      "description": "Read a handoff by its number.",
+      "resource": "handoffs",
+      "operation": "view",
+      "fields": ["number", "title"],
+      "output": "title"
+    }
+  ],
+  "seed": {"records": {"handoffs": [{"number": 17, "title": "Existing handoff"}]}}
+}

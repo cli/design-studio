@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { check, key } from "./model.mjs";
 import { redactCredentials } from "./trial-access.mjs";
 import { available, candidate, checkout, designCandidate, directory, mockSetup, prepareCandidate, prepareDesignCandidate, prepareMock, prepareModelRunner, reviewer, vally } from "./eval-prep.mjs";
-import { harnessFeature, defaultModel, scenarioSuites } from "./eval-suites.mjs";
+import { harnessFeature, scenarioSuites, validModelId } from "./eval-suites.mjs";
 import { captureEvalLog, readSavedLog, safeLogText, writeEvalJson } from "./eval-log.mjs";
 import { commandJournal, protectEvidence, runTimeline } from "./eval-timeline.mjs";
 import { savedScenario } from "./eval-scenario.mjs";
@@ -45,7 +45,24 @@ export async function verifyLiveAccounts(env, request = fetch) {
   check(viewers.get(env.GH_EVAL_TOKEN) !== viewers.get(env.GH_EVAL_ACTOR_TOKEN),
     "Subscriber and reviewer must be different GitHub identities, not two tokens for the same account.");
 }
-export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccounts, readyModel = prepareModelRunner,
+async function suggestedModel(readSessionModel) {
+  let snapshot, timer;
+  try {
+    // A slow or disconnected host must not prevent manual model selection.
+    snapshot = await Promise.race([readSessionModel?.(), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Session model lookup timed out.")), 2000);
+    })]);
+  } catch {
+    return {defaultModel:"", modelHint:"Could not read the Copilot session model. Enter a model ID to run this eval."};
+  } finally { clearTimeout(timer); }
+  const id = snapshot?.modelId;
+  if (!validModelId(id)) return {defaultModel:"", modelHint:"Copilot did not report a usable model ID. Enter one available to your account."};
+  return {defaultModel:id, modelHint:id === "auto"
+    ? "This session uses Auto routing. Choose a specific model if you want a fixed model for comparison."
+    : "From this Copilot session. You can change it for this run."};
+}
+
+export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccounts, readyModel = prepareModelRunner, readSessionModel,
   inspectMock = mockSetup, readyMock = prepareMock, readyDesign = prepareDesignCandidate } = {}) {
   const active = new Map(); let stamp = 0;
   const checkFixture = async (design, s) => (await import("./fixture-check.mjs")).checkScenarioFixture(design, s);
@@ -60,13 +77,14 @@ export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccou
       if(method==="design")await readyDesign(downloads);
     }
   }
-  async function setup() {
+  async function setup({includeModel = true} = {}) {
     const common = [];
     if (!(await available(vally)) || !(await available(reviewer)) || !(await available(join(directory, "dist/backends/design-world.js"))))
       common.push("The studio will prepare the repository's eval packages before the first run.");
     const live = [...common];
     if (!(await available(candidate))) live.push("Select a built GitHub CLI or prepare the pinned implementation before the first live run.");
-    return { harness: common, live, mock: await inspectMock(), designCandidateMissing:!await available(designCandidate), defaultModel, maxConcurrency: await suites.concurrency(),
+    return { harness: common, live, mock: await inspectMock(), designCandidateMissing:!await available(designCandidate),
+      ...(includeModel && await suggestedModel(readSessionModel)), maxConcurrency: await suites.concurrency(),
       busy: Boolean(suites.owner() || active.size), stamp };
   }
   async function readResult(design, id) {
@@ -125,7 +143,7 @@ export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccou
     catch (e) { active.delete(id); stamp++; throw e; }
   }
   async function runTrial(id, record, scenarioId, model, { credentials = {}, live, event, wait = false, autoPrepare, allowDownloads, onStarted, target = "implementation", contract }) {
-    check(typeof model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,99}$/.test(model), "Choose an explicit model ID.");
+    check(validModelId(model), "Choose an explicit model ID.");
     check(credentials.COPILOT_GITHUB_TOKEN, "Approve model access before running.");
     const s = contract?.s ?? record.design.scenarios.find(s => s.id === scenarioId);
     check(s, "Design scenario not found.");

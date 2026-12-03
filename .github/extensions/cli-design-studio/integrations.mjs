@@ -84,10 +84,13 @@ export function issuePublisher(root, gh = (args, opts) => execute("gh", args, op
     previews.set(token, { ...preview, target, id: record.id, digest, expires });
     return preview;
   }
-  async function publish(record, token) {
-    const p = previews.get(token); previews.delete(token);
+  async function publish(record, token, publicSourceReviewed = false) {
+    const p = previews.get(token);
     check(p && p.id === record.id && p.revision === record.revision && p.expires >= Date.now(),
       "The design or preview changed. Review the artifact again.", 409);
+    check(p.visibility !== "PUBLIC" || publicSourceReviewed === true,
+      "Review and explicitly approve making the full editable source public, including hidden layers and fixture files.", 403);
+    previews.delete(token);
     await mkdir(bindings, { recursive: true, mode: 0o700 });
     const lock = join(bindings, hash(p.target.issue.toLowerCase() + record.id) + ".lock");
     try { await mkdir(lock, { mode: 0o700 }); }

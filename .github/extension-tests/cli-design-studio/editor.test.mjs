@@ -5,12 +5,20 @@ import { join } from "node:path";
 import test from "node:test";
 import { chromium, webkit } from "playwright-core";
 import { makePanel } from "../../extensions/cli-design-studio/actions.mjs";
+import { issuePublisher } from "../../extensions/cli-design-studio/integrations.mjs";
 import { library } from "../../extensions/cli-design-studio/store.mjs";
 import { serve } from "../../extensions/cli-design-studio/server.mjs";
 
 for (const engine of [webkit, chromium]) test(`${engine.name()}: author, edit on the artboard, review, undo and hand off`, async t => {
   const root = await mkdtemp(join(tmpdir(), "studio-editor-")); t.after(() => rm(root, { recursive: true, force: true }));
-  const store = library(root), panel = await makePanel({ store }), server = await serve(panel); t.after(server.close);
+  const writes = [], issue = "https://github.example.invalid/fixture/garden/issues/1";
+  const publisher = issuePublisher(root, async (args, opts) => {
+    if (args[0] === "repo") return '{"visibility":"PUBLIC"}';
+    if (args[2] === "list") return "[]";
+    assert.deepEqual(args.slice(0,4), ["issue","artifact","create",issue]);
+    writes.push(opts.input); return "created\t1\tGarden command\t\t\n";
+  });
+  const store = library(root), panel = await makePanel({ store, publisher }), server = await serve(panel); t.after(server.close);
   const browser = await engine.launch(); t.after(() => browser.close());
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(5000);
   const errors = []; p.on("pageerror", e => errors.push(e.message)); t.after(() => assert.deepEqual(errors, []));
@@ -50,6 +58,15 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: author, edit on
   await p.locator("[data-tab=exports]").click();
   const download = p.waitForEvent("download"); await p.locator("[data-export=zip]").click();
   const file = await download, path = join(root, "handoff.zip"); await file.saveAs(path);
+  await p.locator('[data-act="issue"]').click();
+  await p.locator('dialog input[name="issue"]').fill(issue); await p.locator("#dialog-submit").click();
+  await p.locator("dialog details[open] textarea").waitFor();
+  const publicSource = p.getByRole("checkbox", { name: /making all of it public/ });
+  await p.locator("#dialog-submit").click();
+  assert.equal(await publicSource.isChecked(), false); assert.deepEqual(writes, []);
+  await publicSource.check(); await p.locator("#dialog-submit").click();
+  await p.locator("dialog").waitFor({state:"hidden"});
+  assert.equal(writes.length, 1); assert.match(writes[0], /cli-design-source/);
   await menu("File", "import"); await p.locator('dialog input[type=file]').setInputFiles(path);
   await p.locator("dialog [name=copy]").check(); await p.locator("#dialog-submit").click();
   await p.locator(".terminal svg").waitFor();

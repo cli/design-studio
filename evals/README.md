@@ -38,7 +38,7 @@ Every credential is read from an environment variable; the evals never retrieve 
 | Variable | Purpose |
 | --- | --- |
 | `GH_EVAL_HOST` | Must explicitly be `github.com`. |
-| `GH_EVAL_ORG` | Authorized sandbox organization, such as `gh-evals-sandbox`. |
+| `GH_EVAL_ORG` | Explicitly authorized live sandbox organization. No default. |
 | `GH_EVAL_TOKEN` | User token for the agent's `gh`, verification, and cleanup. |
 | `GH_EVAL_ACTOR_TOKEN` | Second actor identity, needed only by suites that script one. Never passed to the evaluated agent. |
 | `GH_EVAL_FIXTURE_TOKEN` | Optional identity that provisions and deletes sandbox repositories, defaulting to `GH_EVAL_TOKEN`. Allows an App to manage fixtures while a user credential runs the agent. Never passed to the agent. |

@@ -5,7 +5,7 @@ import {constants} from "node:fs";
 import {access, chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from "node:fs/promises";
 import {homedir, tmpdir} from "node:os";
 import {join, resolve} from "node:path";
-import {fileURLToPath, pathToFileURL} from "node:url";
+import {fileURLToPath} from "node:url";
 import {parseArgs, promisify} from "node:util";
 
 const root = fileURLToPath(new URL("../", import.meta.url)), bin = join(root, "bin");
@@ -153,6 +153,5 @@ async function main(args) {
     process.stdout.write(`Prepared ${target} from cli/cli ${pin.commit}.\n`);
   } finally { await rm(temp, {recursive:true, force:true}); }
 }
-if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
-  try{await main(process.argv.slice(2));}catch(e){process.stderr.write(`${e.message}\n`);process.exitCode=1;}
-}
+try { await main(process.argv.slice(2)); }
+catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 1; }
