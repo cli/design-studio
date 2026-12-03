@@ -45,7 +45,8 @@ export async function verifyLiveAccounts(env, request = fetch) {
   check(viewers.get(env.GH_EVAL_TOKEN) !== viewers.get(env.GH_EVAL_ACTOR_TOKEN),
     "Subscriber and reviewer must be different GitHub identities, not two tokens for the same account.");
 }
-export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccounts, readyModel = prepareModelRunner, readyMock = prepareMock } = {}) {
+export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccounts, readyModel = prepareModelRunner,
+  inspectMock = mockSetup, readyMock = prepareMock, readyDesign = prepareDesignCandidate } = {}) {
   const active = new Map(); let stamp = 0;
   const checkFixture = async (design, s) => (await import("./fixture-check.mjs")).checkScenarioFixture(design, s);
   const suites = scenarioSuites(root, { runTrial: start, prepare, busy: () => active.size > 0, changed: () => stamp++ });
@@ -53,10 +54,10 @@ export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccou
     await readyModel(downloads);
     if (method === "live") await prepareCandidate(downloads);
     if (method === "ghmock" || method === "design") {
-      let info = await mockSetup();
+      let info = await inspectMock();
       if (info.missing.length && info.canPrepare) info = await readyMock(downloads);
       check(!info.missing.length, info.missing.join(" "));
-      if(method==="design")await prepareDesignCandidate(downloads);
+      if(method==="design")await readyDesign(downloads);
     }
   }
   async function setup() {
@@ -65,7 +66,7 @@ export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccou
       common.push("The studio will prepare the repository's eval packages before the first run.");
     const live = [...common];
     if (!(await available(candidate))) live.push("Select a built GitHub CLI or prepare the pinned implementation before the first live run.");
-    return { harness: common, live, mock: await mockSetup(), designCandidateMissing:!await available(designCandidate), defaultModel, maxConcurrency: await suites.concurrency(),
+    return { harness: common, live, mock: await inspectMock(), designCandidateMissing:!await available(designCandidate), defaultModel, maxConcurrency: await suites.concurrency(),
       busy: Boolean(suites.owner() || active.size), stamp };
   }
   async function readResult(design, id) {
@@ -133,7 +134,7 @@ export function evaluations(root, { launch = spawn, verifyLive = verifyLiveAccou
     const backend = live ? "live" : !event && target === "design" ? "design" : "ghmock";
     const shared=!event && !live && s.behavior==="world";
     if (autoPrepare) await prepare(backend, allowDownloads === true);
-    else if(backend==="design")await prepareDesignCandidate(allowDownloads===true);
+    else if(backend==="design")await readyDesign(allowDownloads===true);
     const dir = join(root, "evals", record.id, id);
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const run = { id, revision: record.revision, contractRevision: contract?.revision ?? record.revision, target, scenario: live?.scenario ?? event ?? s.title, ...(!live && !event && { scenarioId:s.id }), model, backend, status: "running", hasLog: true,

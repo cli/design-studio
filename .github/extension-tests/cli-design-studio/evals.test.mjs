@@ -135,7 +135,11 @@ test("the running scenario exposes a live log before exit and retains it in hist
   const root = await mkdtemp(join(tmpdir(), "studio-live-view-")); t.after(() => rm(root, { recursive: true, force: true }));
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() });
   const launched = Promise.withResolvers(), token = "fixture-secret-only";
-  const evals = evaluations(root, { readyModel: async () => {}, launch(_bin,args) { launched.resolve(args[args.indexOf("--output")+1]); return child; } });
+  const evals = evaluations(root, {
+    readyModel: async () => {}, readyDesign: async () => {},
+    inspectMock: async () => ({ missing: [], canPrepare: false, needsSchemas: false }),
+    launch(_bin,args) { launched.resolve(args[args.indexOf("--output")+1]); return child; },
+  });
   const store = library(root), original = await store.initial(), panel = await makePanel({ store, evals }), server = await serve(panel);
   t.after(server.close);
   const browser = await chromium.launch(); t.after(() => browser.close());
