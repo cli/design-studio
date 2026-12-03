@@ -172,7 +172,7 @@ test("account errors block only work that has not started; concurrent successes 
   gates[1].resolve(); const end = await finished(suites, record.id, s.id);
   assert.deepEqual(end.rows.map(r => r.status), ["blocked", "passed", "blocked"]); assert.equal(calls.length, 2);
 });
-test("automatic preparation installs only missing dependencies with consent, builds once, and propagates outages", async () => {
+test("automatic preparation installs only missing dependencies with consent, builds once, and propagates outages", async t => {
   let installed = false, built = false; const calls = [];
   const opts = { has: async p => p.includes("/node_modules/") ? installed : built, registry: async () => "https://packages.example.invalid/npm/",
     run: async (program, argv, { env }) => {
@@ -187,4 +187,14 @@ test("automatic preparation installs only missing dependencies with consent, bui
   await assert.rejects(prepareTool("npm", ["ci"], { cwd: tmpdir() }, async () => {
     throw Object.assign(new Error("download error"), { stderr: "npm error code E404 /npm/sample/-/sample-1.2.3.tgz" });
   }), /could not provide sample@1\.2\.3\. No package version was substituted/);
+  const original = process.env.GIT_EXEC_PATH, helpers = join(tmpdir(), "fixture-git-helpers");
+  t.after(() => {
+    if (original === undefined) delete process.env.GIT_EXEC_PATH;
+    else process.env.GIT_EXEC_PATH = original;
+  });
+  process.env.GIT_EXEC_PATH = helpers;
+  await prepareTool("git", ["--exec-path"], { cwd: tmpdir() }, async (_program, _args, { env }) => {
+    assert.equal(env.GIT_EXEC_PATH, helpers);
+    assert.equal(env.GH_TOKEN, undefined);
+  });
 });

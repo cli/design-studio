@@ -43,7 +43,7 @@ npm --prefix evals run build
 ./run-evals --list
 ```
 
-The builder caches Git objects under `.studio-cache/` and compiles in a disposable directory. Without `--allow-downloads`, it requires a local source or cached pin plus cached Go dependencies. Only the Design build sees a Go overlay. It never writes to the source checkout or patches production `gh`. See the [eval runbook](evals/running-evals.md) for fixtures, grading and controlled trials.
+The builder caches Git objects under `.studio-cache/` and compiles in a disposable directory. Without `--allow-downloads`, it requires a local source or cached pin plus cached Go dependencies. Only the Design build sees a Go overlay. It never writes to the source checkout or patches production `gh`. Candidate selection applies to the Studio directory running the canvas. Use project mode to test a local build from your checkout, rather than a cached plugin copy. See the [eval runbook](evals/running-evals.md) for fixtures, grading and controlled trials.
 
 ## Develop
 

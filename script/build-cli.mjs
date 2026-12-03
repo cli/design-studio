@@ -27,7 +27,8 @@ async function directory(path) {
   if (!(await lstat(path)).isDirectory()) throw new Error(`Not a regular directory: ${path}`);
 }
 function environment(downloads) {
-  const env = Object.fromEntries(["PATH","SystemRoot","TMP","TEMP","TMPDIR","NODE_EXTRA_CA_CERTS"].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
+  // Relocatable Git distributions use GIT_EXEC_PATH for their HTTPS helper.
+  const env = Object.fromEntries(["PATH","GIT_EXEC_PATH","SystemRoot","TMP","TEMP","TMPDIR","NODE_EXTRA_CA_CERTS"].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
   // Go requires checksum verification even for a cached toolchain. In offline
   // mode, keep the trusted database key but do not contact its remote server.
   return {...env, HOME:homedir(), GOENV:"off", GOWORK:"off", GOFLAGS:"-mod=readonly",

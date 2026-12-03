@@ -24,7 +24,7 @@ export async function available(path, mode = constants.R_OK) {
   catch (e) { if (["ENOENT", "ENOTDIR", "EACCES"].includes(e.code)) return false; throw e; }
 }
 function setupEnvironment(env = {}) {
-  const clean = Object.fromEntries(["PATH", "SystemRoot", "TEMP", "USERPROFILE", "LOCALAPPDATA", "NODE_EXTRA_CA_CERTS"]
+  const clean = Object.fromEntries(["PATH", "GIT_EXEC_PATH", "SystemRoot", "TEMP", "USERPROFILE", "LOCALAPPDATA", "NODE_EXTRA_CA_CERTS"]
     .filter(k => process.env[k]).map(k => [k, process.env[k]]));
   return { ...clean, HOME: homedir(), TMPDIR: tmpdir(), ...env };
 }
