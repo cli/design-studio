@@ -17,11 +17,11 @@ demonstration use `{"op":"start"}`.
 | What to invite the learner to do | What they should notice |
 |---|---|
 | In **Storyboard**, choose **Create a draft**; click **Choose mode** in its timeline. | A scenario owns one task. Frames belong to that scenario, not the whole design. |
-| Drag **Radio select** from the toolbox onto the frame, or click it. Add `Draft` to its options in **Properties** and save. | One structured layer produces a rendered prompt. Editing a frame does not run `gh`. |
-| Select that layer in **Layers**, hide it with the eye, then undo. | The prompt disappears and returns without rebuilding the frame. |
+| Drag **Radio select** from the toolbox onto the frame, or click it. Add `Draft` to its options in **Properties** and save. | One structured element produces a Primer-styled prompt. Editing a frame does not run `gh`. |
+| Select that element in **Elements**, hide it with the eye, then undo. | The prompt disappears and returns without rebuilding the frame. |
 | Choose **Type**, select **Output** on the artboard, change its text and apply. | Typing previews an edit; applying saves it. The Move tool selects and reorders instead. |
-| Play the scenario. When it finishes, switch to **stdout**. | An answer continues a pending prompt. The terminal picture and the script-facing stream are different views. |
-| Open **Review**, then **Export** and export the practice ZIP. | Findings point back to layers. The ZIP is editable and local; it is not an issue publication. |
+| Play the scenario. When it finishes, switch to **Non-interactive**. | An answer continues a pending prompt. Interactive and non-interactive modes are distinct from stream filters (`All`, `stdout`, `stderr`). |
+| Open **Review**, then **Export** and export the practice ZIP. | Findings show actual vs expected Primer output and point back to elements. The ZIP is editable and local; it is not an issue publication. |
 
 For coaching, check `get_state.tutorial`: `status`, `step`, `index`, `total`
 and, after insertion, `layer`. Follow the current on-screen instruction.

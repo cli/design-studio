@@ -1,7 +1,7 @@
 import { panels } from "./panes.mjs";
 
 export const instruments = [
-  ["move", "Move", "V", "Select and drag layers"],
+  ["move", "Move", "V", "Select and drag elements"],
   ["type", "Type", "T", "Click text to edit it, or click the artboard to add text"],
   ["hand", "Hand", "H", "Drag to pan the artboard"],
   ["zoom", "Zoom", "Z", "Click to zoom in; Option or Alt-click to zoom out"],
@@ -10,9 +10,9 @@ export const zooms = ["25", "50", "75", "100", "125", "150", "200"];
 const menus = {
   File: [["New design…", "new"], ["Open local design", "library"], ["Import…", "import"], ["Save changes", "save", "⌘ S"],
     ["Export handoff…", "exports"], ["Save to issue…", "issue"]],
-  Edit: [["Undo", "undo", "⌘ Z"], ["Redo", "redo", "⇧ ⌘ Z"], ["Copy layer", "copy-layer", "⌘ C"],
-    ["Paste layer", "paste-layer", "⌘ V"], ["Revision history", "show-history"]],
-  Layer: [["New text layer", "add-text"], ["Rename…", "rename-layer"], ["Duplicate", "duplicate", "⌘ D"],
+  Edit: [["Undo", "undo", "⌘ Z"], ["Redo", "redo", "⇧ ⌘ Z"], ["Copy element", "copy-layer", "⌘ C"],
+    ["Paste element", "paste-layer", "⌘ V"], ["Revision history", "show-history"]],
+  Element: [["New text element", "add-text"], ["Rename…", "rename-layer"], ["Duplicate", "duplicate", "⌘ D"],
     ["Show or hide", "visibility"], ["Lock or unlock", "lock"], ["Move up", "up", "["], ["Move down", "down", "]"], ["Remove…", "remove"]],
   View: [["Zoom in", "zoom-in", "+"], ["Zoom out", "zoom-out", "−"], ["Fit artboard", "fit", "⌘ 0"], ["Actual size", "actual", "⌘ 1"],
     ["Show or hide rulers", "rulers"], ["Show or hide timeline", "timeline"], ["Properties", "show-properties"], ["Reset pane layout", "reset-panes"]],

@@ -108,7 +108,7 @@ export function library(root) {
     try { await link(tmp, seed); } catch (e) { if (e.code !== "EEXIST") throw e; }
     finally { await unlink(tmp); }
     const starterId = await readFile(seed, "utf8");
-    try { return await save(starterId, 0, newDesign("Issue list example", true)); }
+    try { return await save(starterId, 0, newDesign("GitHub issues", true)); }
     catch (e) { if (e.status === 409) return read(starterId); throw e; }
   }
   return { root, read, save, list, initial, revisions, history, travel, log, readLayout, writeLayout };

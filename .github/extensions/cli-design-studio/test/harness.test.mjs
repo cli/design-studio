@@ -19,7 +19,7 @@ test("the canvas runs the unmodified repository launcher and reports native grad
 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), "studio-native-")); t.after(() => rm(dir, { recursive: true, force: true }));
   for (const [label, design, mode, wanted] of [
-    ["discover all three issue list scenarios", newDesign("Issues", true), "good", "passed"],
+    ["discover all three issue list scenarios", newDesign("Issues", "issue-list"), "good", "passed"],
     ["observe a fixture-only write", closeDesign(), "good", "passed"],
     ["the correct write through raw API passes task but not feature adoption", closeDesign(), "raw", "failed"],
     ["a 200 response for the wrong issue does not prove task completion", closeDesign(), "wrong-target", "failed"],

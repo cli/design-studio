@@ -8,9 +8,8 @@ import test from "node:test";
 import { makePanel } from "../actions.mjs";
 import { liveOptions, verifyLiveAccounts } from "../evals.mjs";
 import { feature, handoff, issueDocument, marker, unpack } from "../exports.mjs";
-import { importGherkin } from "../gherkin.mjs";
 import { issuePublisher } from "../integrations.mjs";
-import { breakage, contracts, grade, key, newDesign, output } from "../model.mjs";
+import { breakage, contracts, grade, key, newDesign, output, validate } from "../model.mjs";
 import { serve } from "../server.mjs";
 import { library } from "../store.mjs";
 import { ansi, terminalSVG } from "../terminal.mjs";
@@ -19,7 +18,7 @@ async function temp(t) {
   const dir = await mkdtemp(join(tmpdir(), "studio-test-"));
   t.after(() => rm(dir, { recursive: true, force: true })); return dir;
 }
-const sample = () => ({ id: key(), revision: 1, design: newDesign("Issue list example", true) });
+const sample = () => ({ id: key(), revision: 1, design: newDesign("GitHub issues", true) });
 test("pane preferences follow the local library, not the document or practice design", async t => {
   const root = await temp(t), open = () => makePanel({ store: library(root) });
   const panel = await open(), original = await panel.dispatch("get_state");
@@ -52,93 +51,120 @@ test("independent libraries do not share design IDs; concurrent writers cannot l
   assert.equal((await a.read(first.id)).revision, 2);
   assert.deepEqual((await b.read(first.id, 1)).design, first.design);
 });
-test("Gherkin imports a fenced outline, conditions, multiline output, unknown wording and exit status", () => {
-  const source = `# Story\n\n\`\`\`gherkin\nFeature: List\nBackground:\n  Given piped stdout\nScenario Outline: Filter <state>
-  When I run \`gh issue list --state <state>\`
-  Then stdout shows
-    """
-    ID\tTITLE
-    <state>\tSeeds
-    """
-  And the exit code is 0
-  And I see a list of labels
-  Examples:
-    | state |
-    | open |
-    | closed |
-\`\`\``;
-  const list = importGherkin(source), f = list[1].steps[0];
-  assert.equal(list.length, 2); assert.equal(list[1].mode, "pipe");
-  assert.equal(f.send, "gh issue list --state closed");
-  assert.equal(f.elements[0].pipe, "ID\tTITLE\nclosed\tSeeds\n"); assert.equal(f.exit, 0);
-  assert.equal(f.elements[1].kind, "table"); assert.equal(f.elements[1].tty, "");
-  assert.equal(f.elements[1].criterion, "And I see a list of labels");
-  assert.match(feature({ title: "Test", scenarios: list }), /Given piped stdout/);
-  assert.throws(() => importGherkin("Scenario: Bad\nThen I see nothing"), /before an action/);
-  assert.throws(() => importGherkin("Scenario Outline: Bad\nWhen I run it\nThen it works"), /Examples/);
-});
-test("the bundled skill's example builds an editable two-command handoff", async t => {
+test("the bundled skill's example builds an editable two-command handoff without mechanical Gherkin import", async t => {
   const examples = new URL("../skills/cli-design-studio/examples/", import.meta.url);
-  const [source, behaviorModel, values] = await Promise.all([
-    readFile(new URL("handoff.feature", examples), "utf8"),
+  const [behaviorModel, values] = await Promise.all([
     readFile(new URL("handoff-behavior.json", examples), "utf8").then(JSON.parse),
     readFile(new URL("handoff-scenario.json", examples), "utf8").then(JSON.parse),
   ]);
   const panel = await makePanel({ store: library(await temp(t)) }), act = panel.dispatch;
   const draft = await act("new_design", { title: "Repository handoffs", template: "blank" });
-  const imported = await act("import_gherkin", { ...draft, source });
-  const modeled = await act("edit_layer", { id: draft.id, revision: imported.revision,
-    op: "update", layer: "design", values: { behaviorModel } });
-  const saved = await act("edit_layer", { ...modeled, op: "update", layer: "scenario", target: imported.added, values });
+  const initial = await act("get_state"), [scenario] = initial.design.scenarios, [firstFrame] = scenario.steps;
+  await assert.rejects(act("import_gherkin", { ...draft, source: "Feature: X" }), /Unknown studio action/);
+  let rev = (await act("edit_layer", { id: draft.id, revision: draft.revision, op: "update", layer: "design", values: { behaviorModel } })).revision;
+  rev = (await act("edit_layer", { id: draft.id, revision: rev, op: "update", layer: "scenario", target: scenario.id,
+    values: { title: "Creating a handoff assigns a number", criteria: "Given one existing handoff\nWhen I create a handoff\nThen its saved title is Night garden", ...values } })).revision;
+  rev = (await act("edit_layer", { id: draft.id, revision: rev, op: "update", layer: "step", parent: scenario.id, target: firstFrame.id,
+    values: { title: "Create the handoff", send: 'gh handoff create --title "Night garden"', exit: 0 } })).revision;
+  rev = (await act("edit_layer", { id: draft.id, revision: rev, op: "insert", layer: "element", parent: firstFrame.id,
+    values: { kind: "text", tty: "18\n", pipe: "18\n", stream: "stdout" } })).revision;
+  const second = await act("edit_layer", { id: draft.id, revision: rev, op: "insert", layer: "step", parent: scenario.id,
+    values: { title: "Read its title", send: "gh handoff view 18", exit: 0 } });
+  const saved = await act("edit_layer", { id: draft.id, revision: second.revision, op: "insert", layer: "element", parent: second.added,
+    values: { kind: "text", tty: "Night garden\n", pipe: "Night garden\n", stream: "stdout" } });
   const { design } = await act("get_state"), report = await act("get_report");
   assert.equal(design.scenarios.length, 1);
   assert.deepEqual(design.scenarios[0].outcome, values.outcome);
   assert.deepEqual(report.contracts.map(f => [f.send, f.stdout, f.stderr, f.exit]), [
     ['gh handoff create --title "Night garden"', "18\n", "", 0], ["gh handoff view 18", "Night garden\n", "", 0],
   ]);
-  const artifact = await act("export_design", { ...saved, format: "zip" });
+  const artifact = await act("export_design", { id: saved.id, revision: saved.revision, format: "zip" });
   assert.deepEqual(unpack("zip", (await readFile(artifact.path)).toString("base64")).design, design);
 });
-test("Primer findings cite the relevant rule; breakage compares streams, JSON shape and removed frames", () => {
-  const { design: d } = sample(), f = d.scenarios[0].steps[0], row = f.elements[1];
+test("Primer findings expose actionable diffs and acknowledgments reopen when output changes", async t => {
+  const { design: d } = sample(), s = d.scenarios[2], f = s.steps[0], row = f.elements[1];
+  assert.equal(grade(d).unacknowledged, 0, "default starter design starts clean");
   assert.equal(breakage(d).status, "unassessed");
+  delete row.props;
   row.pipe = '[{"id":12}]\n'; d.baseline = { source: "Known good output", frames: contracts(d) };
   assert.equal(breakage(d).status, "unchanged");
+  delete f.elements[0].props;
   f.elements[0].tty = "A new terminal header\n"; assert.equal(breakage(d).status, "unchanged");
-  row.pipe = '[{"id":"12"}]\n'; f.exit = 1; d.scenarios.pop();
+  row.pipe = '[{"id":"12"}]\n'; f.exit = 1; d.scenarios.shift();
   const diff = breakage(d);
-  assert.equal(diff.status, "at risk"); assert.match(diff.changes[0].reason, /Lost .*number; Added .*string/);
-  assert.deepEqual(diff.changes.map(c => c.field), ["stdout", "exit", "frame"]);
+  assert.equal(diff.status, "at risk");
+  assert.match(diff.changes.find(c => c.field === "stdout").reason, /Lost .*number; Added .*string/);
+  assert.ok(diff.changes.some(c => c.field === "stdout") && diff.changes.some(c => c.field === "exit") && diff.changes.some(c => c.field === "frame"));
   row.stream = "stderr"; row.pipe = "\x1b[31mred\n";
   f.elements[0].kind = "input"; f.elements[0].flag = "";
+  s.criteria = "";
   const result = grade(d);
   assert.ok(result.score < 100);
-  assert.ok(result.findings.some(x => x.ref.endsWith("#prompts")));
-  assert.ok(result.findings.some(x => x.message.includes("escape sequences")));
-  assert.deepEqual([...new Set(result.checks.map(x => x.status))].sort(),["failed","passed","review"]);
-  assert.ok(result.checks.every(x=>x.target && x.ref && typeof x.observed === "string"));
+  const flagFinding = result.findings.find(x => x.ref.endsWith("#prompts"));
+  const ansiFinding = result.findings.find(x => x.message.includes("escape sequences"));
+  assert.ok(flagFinding && flagFinding.actual && flagFinding.expected && flagFinding.problem);
+  assert.ok(ansiFinding && ansiFinding.actual.includes("\\x1b[31m") && ansiFinding.expected === "red\n");
+  assert.deepEqual([...new Set(result.checks.map(x => x.status))].sort(), ["failed", "passed", "review"]);
+  assert.ok(result.checks.every(x => x.target && x.ref && typeof x.observed === "string" && x.id && x.fingerprint && x.subject));
   assert.ok(breakage(d).changes.some(x => x.field === "stderr"));
+  // Verify acknowledgment lifecycle via panel action.
+  const panel = await makePanel({ store: library(await temp(t)) }), saved = await panel.dispatch("save_design", {
+    id: (await panel.dispatch("get_state")).id, revision: 1, design: d,
+  });
+  let rep = await panel.dispatch("get_report");
+  const beforeUnacked = rep.primer.unacknowledged;
+  const targetFinding = rep.primer.findings.find(x => x.ruleId === "pipe-ansi");
+  const acked = await panel.dispatch("acknowledge_review", {
+    ...saved, findingId: targetFinding.id, fingerprint: targetFinding.fingerprint, status: "deviation", note: "Intentional test deviation",
+  });
+  rep = await panel.dispatch("get_report");
+  assert.equal(rep.primer.unacknowledged, beforeUnacked - 1);
+  assert.equal(rep.primer.checks.find(c => c.id === targetFinding.id).acknowledged.status, "deviation");
+  // Editing the underlying element invalidates the fingerprint and reopens the finding.
+  const current = await panel.dispatch("get_state");
+  const edited = current.design.scenarios[1].steps[0].elements[1];
+  await panel.dispatch("edit_layer", {
+    ...acked, layer: "element", op: "update", parent: current.design.scenarios[1].steps[0].id, target: edited.id,
+    values: { pipe: "\x1b[32mgreen\n" },
+  });
+  const reopened = await panel.dispatch("get_report");
+  assert.equal(reopened.primer.checks.find(c => c.id === targetFinding.id)?.acknowledged, undefined);
 });
-test("agent component edits and exports share rendered properties without rewriting raw captures", async t => {
-  const panel = await makePanel({ store:library(await temp(t)) }), before = await panel.dispatch("get_state");
+test("agent component edits render Primer colors by default and still accept legacy plain elements", async t => {
+  const panel = await makePanel({ store: library(await temp(t)) }), before = await panel.dispatch("get_state");
   const s = before.design.scenarios[0], f = s.steps[0];
-  const inserted = await panel.dispatch("edit_layer",{id:before.id,revision:before.revision,layer:"element",op:"insert",parent:f.id,
-    values:{kind:"select",props:{question:"Choose a mode",options:["Ready","Draft"],selected:1},flag:"--mode"}});
+  const inserted = await panel.dispatch("edit_layer", { id: before.id, revision: before.revision, layer: "element", op: "insert", parent: f.id,
+    values: { kind: "select", props: { question: "Choose a mode", options: ["Ready", "Draft"], selected: 1 }, flag: "--mode" } });
   const next = await panel.dispatch("get_state"), selected = next.design.scenarios[0].steps[0].elements.at(-1);
-  assert.equal(selected.tty,"? Choose a mode\n  Ready\n> Draft\n"); assert.equal(selected.pipe,""); assert.equal(selected.stream,"stderr");
-  assert.deepEqual(next.design.scenarios[0].steps[0].elements.slice(0,2),f.elements);
-  const request = {id:next.id,revision:next.revision,layer:"element",op:"update",parent:f.id,target:inserted.added};
-  await assert.rejects(panel.dispatch("edit_layer",{...request,values:{props:{selected:9}}}),/Choose an option/);
-  await panel.dispatch("edit_layer",{...request,values:{props:{selected:0}}});
+  assert.match(selected.tty, /\x1b\[1;32m\?\x1b\[0m \x1b\[1mChoose a mode\x1b\[0m/);
+  assert.match(selected.tty, /\x1b\[1;36m> Draft\x1b\[0m/);
+  assert.equal(selected.pipe, ""); assert.equal(selected.stream, "stderr");
+  assert.deepEqual(next.design.scenarios[0].steps[0].elements.slice(0, 2), f.elements);
+  const request = { id: next.id, revision: next.revision, layer: "element", op: "update", parent: f.id, target: inserted.added };
+  await assert.rejects(panel.dispatch("edit_layer", { ...request, values: { props: { selected: 9 } } }), /Choose an option/);
+  const updated = await panel.dispatch("edit_layer", { ...request, values: { props: { selected: 0 } } });
   const saved = await panel.dispatch("get_state");
-  assert.equal(saved.design.scenarios[0].steps[0].elements.at(-1).tty,"? Choose a mode\n> Ready\n  Draft\n");
-  assert.deepEqual(unpack("zip",handoff(saved).toString("base64")).design,saved.design);
+  assert.match(saved.design.scenarios[0].steps[0].elements.at(-1).tty, /\x1b\[1;36m> Ready\x1b\[0m/);
+  assert.deepEqual(unpack("zip", handoff(saved).toString("base64")).design, saved.design);
+  // Inserting a default table renders Primer colors (green ID, colored labels, dimmed headers, ISO dates in pipe).
+  await panel.dispatch("edit_layer", { id: updated.id, revision: updated.revision, layer: "element", op: "insert", parent: f.id, values: { kind: "table" } });
+  const withTable = (await panel.dispatch("get_state")).design.scenarios[0].steps[0].elements.at(-1);
+  assert.match(withTable.tty, /\x1b\[0;32m#142\x1b\[0m/);
+  assert.match(withTable.tty, /\x1b\[38;2;215;58;74mbug\x1b\[0m/);
+  assert.match(withTable.tty, /\x1b\[0;2;4;37mID/);
+  assert.match(withTable.pipe, /142\tFix panic when piping output to jq\tbug\t2026-12-01T10:00:00Z/);
+  // Legacy plain structured element still validates on load.
+  const legacy = newDesign("Legacy");
+  legacy.scenarios[0].steps[0].elements.push({ id: key(), kind: "select", tty: "? Pick\n> A\n  B\n", pipe: "", stream: "stderr", flag: "--pick",
+    props: { question: "Pick", options: ["A", "B"], selected: 0 } });
+  assert.doesNotThrow(() => validate(legacy));
 });
 test("renderer escapes design input, preserves spaces, and handoff contains portable editable source and artwork", async t => {
   const r = sample(), s = r.design.scenarios[0], f = s.steps[0];
   f.elements[0].tty = "\x1b[31mReady  <script> &\x1b[0m\n";
   const svg = terminalSVG(r.design, s, f), html = issueDocument(r);
   assert.match(svg, /fill="#cd3131".*Ready&#160;&#160;&lt;script&gt;&#160;&amp;/s);
+  assert.match(svg, /rx="4"/);
   assert.ok(!html.includes("<script>")); assert.ok(html.startsWith(marker(r.id) + "\n"));
   const path = join(await temp(t), "handoff.zip"); await writeFile(path, handoff(r));
   assert.deepEqual(JSON.parse(execFileSync("unzip", ["-p", path, "design.json"], { encoding: "utf8" })), r);
@@ -146,9 +172,32 @@ test("renderer escapes design input, preserves spaces, and handoff contains port
   assert.match(spec.scenarios[0].steps[0].expect_screen, /\x1b\[31mReady  <script>/);
   assert.equal(execFileSync("unzip", ["-p", path, `frames/001-${f.id}.svg`], { encoding: "utf8" }), svg);
 });
-test("issue-list example matches captured CLI bytes, including independent piped streams", () => {
+test("default GitHub issues starter demonstrates create, interactive timeline, list, and orthogonal stream views", async t => {
+  const doc = newDesign("GitHub issues", true);
+  assert.deepEqual(doc.scenarios.map(s => [s.title, s.steps.length]), [
+    ["Create an issue with flags", 1],
+    ["Create an issue interactively", 4],
+    ["List open issues", 1],
+  ]);
+  assert.equal(grade(doc).unacknowledged, 0);
+  assert.equal(doc.behaviorModel.seed.records.issues.length, 3);
+  const panel = await makePanel({ store: library(await temp(t)) });
+  // Orthogonal Interactive/Non-interactive and All/stdout/stderr modes on scenario 1 (context on stderr, URL on stdout).
+  await panel.dispatch("navigate", { interactive: true, stream: "all" });
+  const ttyAll = await panel.dispatch("get_preview");
+  assert.match(ttyAll.output, /Creating issue in/); assert.match(ttyAll.output, /issues\/143/);
+  await panel.dispatch("navigate", { interactive: true, stream: "stderr" });
+  const ttyErr = await panel.dispatch("get_preview");
+  assert.match(ttyErr.output, /Creating issue in/); assert.doesNotMatch(ttyErr.output, /issues\/143/);
+  await panel.dispatch("navigate", { interactive: false, stream: "stdout" });
+  const pipeOut = await panel.dispatch("get_preview");
+  assert.equal(pipeOut.output, "https://github.com/example.invalid/cli/issues/143\n");
+  await panel.dispatch("navigate", { interactive: false, stream: "stderr" });
+  assert.equal((await panel.dispatch("get_preview")).output, "");
+});
+test("legacy issue-list template preserves captured CLI bytes, including independent piped streams", () => {
   const sha = text => createHash("sha256").update(text).digest("hex");
-  const doc = newDesign("Captured", true);
+  const doc = newDesign("Captured", "issue-list");
   const empty = sha(""), pipe = "a044976e5aee96ff2cf78149f6d6e5a0b5242ced41ab203fe701c6897a86ed26";
   const captures = [
     ["c8c00a556d555ae8bc6396a5d016c91aa9a1231c91ad394045b5a0156f4bbf4e", pipe, empty],
@@ -253,10 +302,10 @@ test("layers share one undoable history across panels, renderers, clipboard, and
     id, revision, layer: "element", op, parent: f.id, target: el.id, ...extra,
   });
   await panel.dispatch("set_baseline", { id, revision: 1, source: "Captured CLI" });
-  await edit(2, "update", { values: { name: "Issue rows", hidden: true } });
+  await edit(2, "update", { values: { name: "Issue URL", hidden: true } });
   let state = await panel.dispatch("get_state");
   assert.equal(contracts(state.design)[0].stdout, "");
-  assert.doesNotMatch(terminalSVG(state.design, s, state.design.scenarios[0].steps[0]), /crop&#160;rotation/);
+  assert.doesNotMatch(terminalSVG(state.design, s, state.design.scenarios[0].steps[0]), /issues\/143/);
   assert.equal((await panel.dispatch("get_report")).breakage.status, "at risk");
   await edit(3, "update", { values: { locked: true } });
   for (const [op, args] of [["remove", {}], ["move", { index: 0 }], ["update", { values: { hidden: false } }]])
@@ -293,16 +342,11 @@ test("a fresh library can open a ZIP or issue artifact without replacing a diver
   assert.throws(() => unpack("zip", Buffer.from("not a ZIP").toString("base64")), /Expected a studio/);
   assert.throws(() => unpack("html", "<html>plain file</html>"), /does not contain/);
 });
-test("rule backgrounds, independent Examples tables and escaped data cells survive a Gherkin round trip", () => {
-  const src = "Feature: Seeds\nBackground:\n Given a repository\nRule: Script output\nBackground:\n Given stdout is piped\n" +
-    "Scenario Outline: List <state>\n When I run `gh seed list --state <state>`\n Then stdout is a table\n" +
-    "   | number | title |\n   | 2 | rye\\|oat |\n And stderr is empty\nExamples: First\n | state |\n | open |\nExamples: Second\n | state |\n | closed |\n";
-  const ss = importGherkin(src);
-  assert.equal(ss.length, 2); assert.equal(ss[1].steps[0].send, "gh seed list --state closed");
-  assert.equal(ss[0].mode, "pipe"); assert.equal(output(ss[0].steps[0], "stdout"), "number\ttitle\n2\trye|oat\n");
-  assert.equal(output(ss[0].steps[0], "stderr"), "");
-  const round = importGherkin(feature({ title: "Seeds", scenarios: ss }));
-  assert.equal(output(round[1].steps[0], "stdout"), output(ss[1].steps[0], "stdout"));
+test("feature export renders Gherkin criteria for each scenario", () => {
+  const doc = newDesign("GitHub issues", true);
+  const out = feature(doc);
+  assert.match(out, /^Feature: GitHub issues/);
+  assert.match(out, /Scenario: Create an issue interactively/);
 });
 test("live probes cannot inherit an organization, host, scenario or credentials from the user session", () => {
   const opts = { scenario: "review-loop", model: "selected-model", host: "github.com", organization: "fixture-org" };

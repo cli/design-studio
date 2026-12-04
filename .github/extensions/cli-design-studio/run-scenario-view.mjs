@@ -26,9 +26,51 @@ function stepView(s,i,cited,open) {
       ${p.choices?.length?`<p>Choices: ${p.choices.map((v,j)=>e(v)+(j===(p.cursor??0)?" (selected)":"")).join(", ")}</p>`:""}
       <p>Expected input: ${p.answer===""?"<kbd>Enter</kbd>":`<code>${e(controls(p.answer))}</code>`}</p></li>`).join("")}</ol>`):""}</dl></details>`;
 }
+function preconditionsView(pre) {
+  if (!pre) return "";
+  const rows = [];
+  if (pre.repository) {
+    rows.push(`<dt>Repository</dt><dd><code>${e(pre.repository)}</code>${pre.colorLabels ? ' <span class="pre-tag">color_labels on</span>' : ""}</dd>`);
+  }
+  if (pre.permission) {
+    rows.push(`<dt>Permission</dt><dd><code>${e(pre.permission)}</code></dd>`);
+  }
+  if (pre.branches?.length) {
+    rows.push(`<dt>Git branches</dt><dd>${pre.branches.map(b => `<code class="pre-tag">${e(b)}</code>`).join(" ")}</dd>`);
+  }
+  if (pre.files?.length) {
+    const list = pre.files.map(f => {
+      const preview = f.content.length > 160 ? f.content.slice(0, 157) + "…" : f.content;
+      return `<details class="pre-file"><summary><code>${e(f.path)}</code> <span class="pre-tag">${f.tracked ? "git tracked" : "local file"}</span></summary><pre>${e(controls(f.content))}</pre></details>`;
+    }).join("");
+    rows.push(`<dt>Files on disk</dt><dd>${list}</dd>`);
+  }
+  if (pre.records && Object.keys(pre.records).length) {
+    const list = Object.entries(pre.records).map(([resource, items]) => {
+      const entries = items.map(item => `<li><code>#${e(item.number)}</code> ${e(item.title ?? "")}${item.state ? ` <span class="pre-tag">${e(item.state)}</span>` : ""}</li>`).join("");
+      return `<div class="pre-record-group"><strong>${e(resource)}</strong> (${items.length})<ul>${entries}</ul></div>`;
+    }).join("");
+    rows.push(`<dt>Mocked records</dt><dd>${list}</dd>`);
+  }
+  if (pre.assets) {
+    const list = Object.entries(pre.assets).map(([file, uuid]) => `<li><code>${e(file)}</code> → <code>${e(uuid)}</code></li>`).join("");
+    rows.push(`<dt>Upload assets</dt><dd><ul>${list}</ul></dd>`);
+  }
+  if (pre.assetErrors) {
+    const list = Object.entries(pre.assetErrors).map(([file, err]) => `<li><code>${e(file)}</code> → HTTP ${e(err.status)}${err.retryAfter !== undefined ? ` (retry after ${e(err.retryAfter)}s)` : ""}</li>`).join("");
+    rows.push(`<dt>Simulated upload errors</dt><dd><ul>${list}</ul></dd>`);
+  }
+  if (pre.issueFields?.length) {
+    const list = pre.issueFields.map(f => `<li><strong>${e(f.name)}</strong> (<code>${e(f.key)}</code>): ${f.options.map(o => e(o)).join(", ")}</li>`).join("");
+    rows.push(`<dt>Issue fields</dt><dd><ul>${list}</ul></dd>`);
+  }
+  if (!rows.length) return "";
+  return `<section class="scenario-preconditions"><h4>Preconditions (Starting state)</h4><dl>${rows.join("")}</dl></section>`;
+}
 export function scenarioView(s, unmet) {
   if (!s.source) return prose(s.pending?"The runner has not recorded the scenario yet.":"No scenario definition or step expectations were saved for this trial.");
   return `<section class="scenario-task"><h4>Agent task</h4>${prose(s.prompt ?? "The original prompt was not recorded.")}</section>
+    ${preconditionsView(s.preconditions)}
     ${s.criteria.length?`<section><h4>Grading criteria</h4>${s.criteria.map(prose).join("")}</section>`:""}
     ${s.effects?`<details class="scenario-effects"><summary>Expected side effects</summary>${prose(s.effects)}</details>`:""}
     ${s.outcome?`<section class="scenario-step"><h4>Graded mutation</h4><dl>

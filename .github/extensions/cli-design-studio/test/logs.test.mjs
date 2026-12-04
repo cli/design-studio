@@ -130,7 +130,8 @@ test("scenario details use recorded expectations, not observed commands or the c
   const goal={route:["issue","view"],flags:["--json"],exit:0,request:{name:"graphql IssueByNumber",variables:{number:4}},
     modeled:{stdout:"intended output\n",stderr:""}};
   const fixture={version:1,prompt:"Read the saved issue.",rubric:["It has the original text."],steps:[goal],tty:false,
-    surface:{help:"Other scenarios should not be exposed"},fixture:{responses:{secret:"Do not return mock responses"}}};
+    behaviorModel:{version:1,commands:[],seed:{records:{issues:[{number:4,title:"Upload diagram",state:"OPEN"}]},files:{"diagram.png":"png-bytes"},trackedFiles:[],branches:["main"],permission:"WRITE"}},
+    surface:{help:"Other scenarios should not be exposed"},fixture:{repository:"example.invalid/cli",responses:{secret:"Do not return mock responses"}}};
   const run={id,status:"failed",scenario:"Read issue",revision:9,contractRevision:3,evidence:{suite:"feature",snapshot:{steps:[goal]}},
     graders:[{name:"feature-task",passed:false,evidence:"Step 1: no observed result matching the fixture outcome with exit 0."},
       {name:"semantic-review",passed:false,evidence:"Step 18: no observed result."}]};
@@ -140,6 +141,10 @@ test("scenario details use recorded expectations, not observed commands or the c
     await writeFile(join(folder,"status.json"),JSON.stringify({...run,backend}));
     const saved=await engine.readScenario(design,id);
     assert.equal(saved.revision,3); assert.equal(saved.prompt,fixture.prompt);
+    assert.deepEqual(saved.preconditions.files,[{path:"diagram.png",content:"png-bytes",tracked:false}]);
+    assert.deepEqual(saved.preconditions.branches,["main"]);
+    assert.equal(saved.preconditions.permission,"WRITE");
+    assert.equal(saved.preconditions.records.issues[0].number,4);
     assert.equal(Object.hasOwn(saved.steps[0],"stdout"),backend==="design");
     if(backend==="design"){assert.equal(saved.steps[0].stdout,"intended output\n");assert.equal(saved.steps[0].stderr,"");}
     else assert.deepEqual(saved.steps[0].request,goal.request);

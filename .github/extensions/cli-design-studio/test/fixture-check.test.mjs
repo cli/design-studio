@@ -21,7 +21,7 @@ async function useFixture(fixture, run) {
 }
 
 test("prepare and enforce the actual list and search requests for open and closed issues", ready, async () => {
-  const design = newDesign("Disposable", true);
+  const design = newDesign("Disposable", "issue-list");
   for (const [s, state, numbers] of [[design.scenarios[0], "open", [12, 7]], [design.scenarios[2], "closed", []]]) {
     const r = await checkScenarioFixture(design, s);
     assert.equal(r.status, "ready", r.message);

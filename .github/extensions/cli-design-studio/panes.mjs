@@ -5,7 +5,7 @@ export const panels = {
   options: { label: "Tool options", node: "options" },
   board: { label: "Storyboard", node: "board", open: "boardOpen" },
   toolbox: { label: "Element toolbox", node: "toolbox", open: "toolboxOpen" },
-  layers: { label: "Layers", node: "layers-pane", open: "layersOpen" },
+  layers: { label: "Elements", node: "layers-pane", open: "layersOpen" },
   inspector: { label: "Properties / History", node: "inspector-pane", open: "inspectorOpen" },
   timeline: { label: "Scenario timeline", node: "timeline-pane", open: "timeline" },
 };

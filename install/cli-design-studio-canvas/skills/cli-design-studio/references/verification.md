@@ -6,18 +6,22 @@ does not by itself prove a write, and a nonzero exit can be the correct result.
 
 ## Local checks first
 
-1. Re-read `get_state`. Confirm the **design ID, revision and scenario**. Check
-   the frame order, `send`, pending/final `exit`, and the intended side effects
-   against the acceptance criteria. Hidden layers are omitted from output.
-2. Select each relevant frame with `navigate` (`scenario`, `step`, `mode`).
-   Call `get_preview` in `tty`, `stdout` and `stderr` as applicable. Inspect
-   `output` and `exit`, not just `svg`. Verify real tabs, trailing newlines,
-   blank streams, JSON types, and no prompt or styling in a pipe.
-3. Call `get_report`. `primer.findings` are failed mechanical checks;
-   `primer.checks` also includes manual `review` entries. Use a finding's
-   `target` to locate the layer and its `ref` to read the underlying rule.
-   A perfect mechanical score does not settle wording, accessibility,
-   fidelity or whether a custom element is appropriate.
+1. Re-read `get_state`. Confirm the **design ID, revision, scenario, and
+   preconditions** (`seed`). Check the frame order, `send`, pending/final
+   `exit`, and the intended side effects against the acceptance criteria.
+   Hidden elements are omitted from output.
+2. Select each relevant frame with `navigate` (`scenario`, `step`,
+   `interactive: true|false`, `stream: "all"|"stdout"|"stderr"`).
+   Call `get_preview` in Interactive and Non-interactive modes across `all`,
+   `stdout`, and `stderr` as applicable. Inspect `output` and `exit`, not just
+   `svg`. Verify real tabs, trailing newlines, blank streams, JSON types, and
+   no prompt or styling in non-interactive output.
+3. Call `get_report`. Every check in `primer.checks` reports `subject`,
+   `problem`, `actual`, and `expected` so you can see exactly what failed and
+   what Primer expects. Unacknowledged failures and review items light the red
+   indicator on the Review tab. Use `acknowledge_review` to record an
+   intentional Primer deviation, a grading false positive, or a reviewed item
+   with a rationale note (it automatically reopens if the output changes).
 4. Read `breakage` separately. No baseline means **unassessed**, not compatible.
    Before a proposed change, `set_baseline` can snapshot the current modeled
    contract; label it as modeled. For a release comparison, supply independently

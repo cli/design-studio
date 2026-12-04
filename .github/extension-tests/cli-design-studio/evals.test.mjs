@@ -26,10 +26,12 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
       return spawn(bin, args, { ...opts, env: { ...opts.env, HOME: root, NODE_OPTIONS: "--import=" + new URL("../../../evals/testdata/controls/model.mjs", import.meta.url).href,
         GHMOCK_GRAPHQL_SCHEMA: schemas.graphql, GHMOCK_REST_SCHEMA: schemas.rest } });
     } });
-  const store = library(root), original = await store.initial();
+  const store = library(root);
+  const panel = await makePanel({ store, evals, readModelLogin: async () => { logins++; return token; } }), server = await serve(panel); t.after(server.close);
+  await panel.dispatch("new_design", { title: "Captured issues", template: "issue-list" });
+  const original = await panel.dispatch("get_state");
   for (const [i, s] of original.design.scenarios.entries()) s.mode = i < 2 ? "pipe" : "tty";
   await store.save(original.id, original.revision, original.design);
-  const panel = await makePanel({ store, evals, readModelLogin: async () => { logins++; return token; } }), server = await serve(panel); t.after(server.close);
   const browser = await engine.launch(); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: engine === webkit ? 390 : 1200, height: 820 }, hasTouch: engine === webkit }); page.setDefaultTimeout(15000);
   const errors = []; page.on("pageerror", e => errors.push(e.message)); t.after(() => assert.deepEqual(errors, []));
@@ -38,18 +40,20 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
   await page.locator("#eval-target").selectOption("implementation");
   await page.getByText(/Can an agent use the implementation/).waitFor();
   const dialog = page.locator("dialog"), submit = () => page.locator("#dialog-submit").click(), cancel = () => dialog.getByRole("button", { name: "Cancel" }).click();
+  const closeInfo = () => dialog.getByRole("button", { name: /^(Done|Close)$/ }).click();
   const all = page.getByRole("button", { name: "Run all scenarios" }), row = page.locator(".eval-item").first();
   const options = await panel.dispatch("get_eval_setup");
   await all.waitFor(); assert.equal(await page.locator("#eval-method").count(), 0);
-  const settings = page.locator('[data-disclosure=options] > summary');
-  await settings.click();
+  assert.equal(await page.locator(".eval-fold").count(), 0);
+  await page.locator('[data-act="eval-settings"]').click();
+  await dialog.locator(".eval-agent-warning").filter({ hasText: /not meant to be edited by hand/i }).waitFor();
   const limit = page.getByLabel("Max eval concurrency");
   assert.equal(await limit.inputValue(), "10"); await limit.fill("0"); await page.getByRole("button", { name: "Save limit" }).click();
   assert.equal(await limit.evaluate(n => n.validity.valid), false);
   await limit.fill("2"); await page.getByRole("button", { name: "Save limit" }).click();
   await page.locator("#notice").filter({ hasText: "Max eval concurrency saved: 2" }).waitFor();
   assert.equal((await panel.dispatch("get_eval_setup")).maxConcurrency, 2);
-  await settings.click();
+  await closeInfo();
   await all.click(); await dialog.getByRole("heading", { name: "Run agent eval" }).waitFor();
   assert.equal(await dialog.locator("[name=modelSource]").inputValue(), "gh");
   const modelField = page.locator("dialog[open] input[name=model]");
@@ -66,7 +70,7 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
     sessionModel = "fixture-new-chat"; await submit();
     await page.locator(".eval-summary").filter({ hasText: "3 of 3 passed" }).waitFor({ timeout: 75000 });
     assert.equal(await page.locator(".eval-item summary [data-grade=passed]").count(), 3); assert.equal(logins, 1);
-    await page.locator('[data-disclosure=advanced] > summary').click();
+    await page.locator('[data-act="eval-settings"]').click();
     await page.getByRole("button", { name: "Edit API fixture…" }).click();
     const input = dialog.locator("[name=fixture]"), fixture = JSON.parse(await input.inputValue());
     fixture.responses["graphql IssueList"][0].body.data.repository.issues.nodes[0].title = "Renamed in fixture";
@@ -85,7 +89,7 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
     const bounds = await tip.boundingBox(); assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width);
     const oldTip = await tip.getAttribute("id");
     await panel.dispatch("set_eval_concurrency", { maxConcurrency: 3 });
-    await page.waitForFunction(id => !document.getElementById(id) && document.querySelector("#eval-concurrency")?.value === "3", oldTip);
+    await page.waitForFunction(id => !document.getElementById(id), oldTip);
     await tip.filter({ hasText: "expected result" }).waitFor();
     assert.equal(await term.getAttribute("aria-describedby"), await tip.getAttribute("id"));
     await page.keyboard.press("Escape"); await tip.waitFor({ state: "hidden" });
@@ -127,22 +131,26 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: run all or one,
     await dialog.locator("#run-log-output").filter({hasText:"agent ran:"}).waitFor();
     await dialog.getByRole("button",{name:"Close details"}).click();await dialog.waitFor({state:"hidden"});
   }
+  await page.locator('[data-act="eval-settings"]').click();
   if (logins) {
-    await page.locator('[data-disclosure=options] > summary').click(); await page.getByRole("button", { name: "Disable model access" }).click();
+    await page.getByRole("button", { name: "Disable model access" }).click();
     await page.getByRole("button", { name: "Choose account" }).waitFor();
   }
-  const advanced = page.locator("[data-disclosure=advanced]"); if (!await advanced.evaluate(d => d.open)) await advanced.locator("summary").click();
   sessionModel = "fixture-repo-model";
   await page.locator('[data-act="event-mock"]').click(); assert.equal(await modelField.inputValue(), sessionModel); await cancel();
+  await page.locator('[data-act="eval-settings"]').click();
   await page.getByRole("button", { name: "Authorize sandbox…" }).click();
   await dialog.locator("[name=modelSource]").selectOption("token"); await dialog.locator("[name=modelToken]").fill("manual-model-token");
   await dialog.locator("[name=organization]").fill("fixture-org"); await dialog.locator("[name=subscriber]").fill("synthetic-browser-subscriber");
   await dialog.locator("[name=actor]").fill("synthetic-browser-actor"); await dialog.getByRole("checkbox").check(); await submit();
   sessionModel = "fixture-live-model";
+  await page.locator('[data-act="eval-settings"]').click();
   await page.getByRole("button", { name: "Run on live GitHub…" }).click(); await dialog.getByRole("heading", { name: "Run live GitHub trial" }).waitFor();
   assert.equal(await modelField.inputValue(), sessionModel);
   assert.match(await dialog.textContent(), /github.com\/fixture-org/); await cancel();
+  await page.locator('[data-act="eval-settings"]').click();
   await page.getByRole("button", { name: "Disable live trials" }).click(); await page.getByRole("button", { name: "Authorize sandbox…" }).waitFor();
+  await closeInfo();
   assert.equal((await panel.dispatch("get_eval_setup")).access.modelSupplied, false);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
@@ -186,6 +194,7 @@ test("the running scenario exposes a live log before exit and retains it in hist
     await dialog.getByRole("button",{name:"Scenario",exact:true}).click();
     await dialog.locator("#log-expectations").getByRole("heading",{name:"Agent task"}).waitFor();
     assert.ok((await dialog.locator("#log-expectations").innerText()).includes(original.design.scenarios[0].task));
+    await dialog.locator("#log-expectations .scenario-preconditions").filter({ hasText: /142/ }).waitFor();
     await dialog.getByRole("button",{name:"Evidence",exact:true}).click();
     await dialog.locator("#log-evidence").filter({hasText:"when the trial finishes"}).waitFor();
     await dialog.getByRole("button",{name:/Raw log/}).click();await box.filter({ hasText: "Waiting for agent input" }).waitFor();
@@ -206,8 +215,8 @@ test("the running scenario exposes a live log before exit and retains it in hist
     await dialog.locator("#run-log-status").filter({ hasText: /error$/ }).waitFor({state:"attached"});
     assert.match(await box.textContent(), /\[stderr\] Final diagnostic/);
     await dialog.getByRole("button", { name: "Close details" }).click();
-    await page.locator('[data-disclosure=history] > summary').click();
-    const past = page.locator("details.eval-history").first(); await past.locator("summary").click();
+    await page.locator('[data-act="eval-history"]').click();
+    const past = dialog.locator("details.eval-history").first(); await past.locator("summary").click();
     await past.getByRole("button", { name: /^View details/ }).click();
     await dialog.getByRole("button",{name:"Failed 1"}).click();await activity.locator('[data-log-key="cmd-3"] summary').click();
     assert.match(await activity.textContent(),/Trial was not graded/);

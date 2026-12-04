@@ -5,10 +5,10 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, Math.round(n)));
 const gutter = 7, header = 32;
 const dividers = {
   tools: ["Editing tools", "tool-dock"], rail: ["Storyboard and toolbox", "left-dock"],
-  board: ["Storyboard", "board"], dock: ["Layers and inspector", "right-dock"],
-  layers: ["Layers", "layers-pane"], timeline: ["Scenario timeline", "timeline-pane"],
+  board: ["Storyboard", "board"], dock: ["Elements and inspector", "right-dock"],
+  layers: ["Elements", "layers-pane"], timeline: ["Scenario timeline", "timeline-pane"],
 };
-const labels = { toolsOpen: "tools", layersOpen: "layers", inspectorOpen: "inspector", timeline: "timeline" };
+const labels = { toolsOpen: "tools", layersOpen: "elements", inspectorOpen: "inspector", timeline: "timeline" };
 
 export function installPaneControls({ view, compact, stacked, commit, blocked }) {
   let drag, preview;
@@ -23,7 +23,7 @@ export function installPaneControls({ view, compact, stacked, commit, blocked })
       shown[id] = paneVisible(v, id);
       const el = document.getElementById(panel.node);
       if (el) el.hidden = !shown[id];
-      $(`[data-menu-cmd="panel-${id}"]`)?.setAttribute("aria-checked", String(shown[id] && !!el && v.tab !== "evals"));
+      $(`[data-menu-cmd="panel-${id}"]`)?.setAttribute("aria-checked", String(shown[id] && !!el && !["evals", "scenarios"].includes(v.tab)));
       const close = $(`[data-pane-close="${id}"]`);
       if (close) close.hidden = !shown[id] || Boolean(panel.open && !(v[panel.open] ?? !narrow));
     }
@@ -65,8 +65,7 @@ export function installPaneControls({ view, compact, stacked, commit, blocked })
       return n;
     }
     const w = workspace.clientWidth, h = workspace.clientHeight;
-    const toolWidth = track("tools", "toolsWidth", "x", 1, 40, 100, narrow ? 41 : 48, !shown.tools ? 0 : v.toolsOpen ? undefined : header);
-    body.toggleAttribute("data-wide-tools", v.toolsOpen && toolWidth >= 74);
+    const toolWidth = track("tools", "toolsWidth", "x", 1, 36, 56, narrow ? 38 : 42, !shown.tools ? 0 : v.toolsOpen ? (narrow ? 38 : 42) : header);
     track("rail", narrow ? "railHeight" : "railWidth", narrow ? "y" : "x", 1,
       narrow ? 76 : 150, narrow ? h * .34 : Math.min(520, (w - toolWidth) * .36),
       narrow ? Math.min(h * .25, 275) : clamp(w * .15, 162, 218), rail.hidden ? 0 : railFolded ? header : undefined);

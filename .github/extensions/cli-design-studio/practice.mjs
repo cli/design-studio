@@ -54,7 +54,7 @@ export async function practiceSession(root) {
     else if (step === "undo") done = name === "undo";
     else if (step === "play") done = name === "navigate" && input.playing === true;
     else if (step === "watch") done = name === "navigate" && !result.playing && result.step === "practice-done";
-    else if (step === "pipe") done = name === "navigate" && input.mode === "stdout";
+    else if (step === "pipe") done = name === "navigate" && (input.mode === "stdout" || input.interactive === false || input.stream === "stdout");
     else if (step === "review") done = name === "navigate" && input.tab === "review";
     else if (step === "exports") done = name === "navigate" && input.tab === "exports";
     else if (step === "zip") done = name === "export_design" && input.format === "zip";

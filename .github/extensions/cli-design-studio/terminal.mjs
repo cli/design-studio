@@ -9,11 +9,29 @@ const colors = ["#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc"
 const baseSGR = { header: "1", help: "1", state: "32", progress: "90", success: "32", error: "31", empty: "90",
   confirm: "36", input: "36", editor: "36", select: "36", multi: "36" };
 const styleSGR = { bold: "1", muted: "90", cyan: "36", green: "32", red: "31", yellow: "33", blue: "34", magenta: "35" };
-function styled(e) {
-  const style = e.style && e.style !== "auto" ? styleSGR[e.style] : Object.hasOwn(baseSGR, e.kind) && baseSGR[e.kind];
-  return style && e.tty ? `\x1b[${style}m${e.tty}\x1b[0m` : e.tty;
+export function styled(e) {
+  if (!e.tty) return e.tty;
+  if (e.style === "plain") return e.tty;
+  if (e.style && e.style !== "auto") {
+    const code = styleSGR[e.style];
+    return code ? `\x1b[${code}m${e.tty}\x1b[0m` : e.tty;
+  }
+  if (/\x1b\[/.test(e.tty)) return e.tty;
+  const fallback = Object.hasOwn(baseSGR, e.kind) && baseSGR[e.kind];
+  return fallback ? `\x1b[${fallback}m${e.tty}\x1b[0m` : e.tty;
 }
-export const ansi = step => visibleElements(step).map(styled).join("");
+export function normalizeViewMode(mode = "tty") {
+  if (mode && typeof mode === "object") {
+    return { interactive: mode.interactive !== false, stream: ["all", "stdout", "stderr"].includes(mode.stream) ? mode.stream : "all" };
+  }
+  if (mode === "tty") return { interactive: true, stream: "all" };
+  if (mode === "stdout" || mode === "stderr") return { interactive: false, stream: mode };
+  if (mode === "all") return { interactive: false, stream: "all" };
+  return { interactive: true, stream: "all" };
+}
+export const ansi = (step, stream = "all") => visibleElements(step)
+  .filter(e => stream === "all" || e.stream === stream)
+  .map(styled).join("");
 function color(n) {
   if (n < 16) return colors[n];
   if (n >= 232) return `rgb(${Array(3).fill(8 + (n - 232) * 10)})`;
@@ -144,6 +162,7 @@ export function columnRuler(columns) {
 }
 export const spinner = ["-", "\\", "|", "/"];
 export function terminalSVG(doc, scenario, step, mode = "tty", interactive = false, phase = 0) {
+  const { interactive: isTty, stream } = normalizeViewMode(mode);
   const index = scenario.steps.findIndex(f => f.id === step.id);
   const answer = index > 0 && scenario.steps[index - 1].exit === null;
   let start = index;
@@ -151,14 +170,17 @@ export function terminalSVG(doc, scenario, step, mode = "tty", interactive = fal
   const invocation = scenario.steps[start]?.send;
   const command = answer ? `${invocation ? `$ ${invocation}\n` : ""}${step.send === null ? "" : `› ${step.send || "Enter"}\n`}` :
     step.send ? `$ ${step.send}\n` : "";
-  const active = visibleElements(step);
-  const spin = new Set(mode === "tty" ? active.filter(el => el.kind === "progress" && el.props).map(el => el.id) : []);
-  const chunks = mode === "tty" ? [{ text: `\x1b[90m${command}\x1b[0m` }, ...active.map(e => ({ id: e.id, text: styled(e) }))]
-    : active.filter(e => e.stream === mode).map(e => ({ id: e.id, text: e.pipe }));
+  const active = visibleElements(step).filter(el => stream === "all" || el.stream === stream);
+  const spin = new Set(isTty ? active.filter(el => el.kind === "progress" && el.props).map(el => el.id) : []);
+  const chunks = isTty
+    ? [...(stream === "all" && command ? [{ text: `\x1b[90m${command}\x1b[0m` }] : []), ...active.map(e => ({ id: e.id, text: styled(e) }))]
+    : active.map(e => ({ id: e.id, text: e.pipe }));
   const lines = rows(chunks, doc.width);
   const w = screenWidth(doc.width), h = Math.max(168, 72 + lines.length * 22);
   const label = escape(`${scenario.title} / ${step.title}`);
-  const title = escape(`${mode === "tty" ? "Terminal" : mode} · ${doc.width} columns`);
+  const modeLabel = isTty ? "Interactive" : "Non-interactive";
+  const streamLabel = stream === "all" ? "All streams" : stream;
+  const title = escape(`${modeLabel} · ${streamLabel} · ${doc.width} columns`);
   const bounds = new Map();
   const body = lines.map((row, i) => {
     const y = 72 + i * 22;
@@ -176,9 +198,9 @@ export function terminalSVG(doc, scenario, step, mode = "tty", interactive = fal
     return `${bg}<text x="24" y="${y}">${runs}</text>`;
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">
-<title>${label}</title><rect width="100%" height="100%" rx="10" fill="#171b20"/><path d="M0 39.5h${w}" stroke="#373d44"/>
+<title>${label}</title><rect width="100%" height="100%" rx="4" fill="#171b20"/><path d="M0 39.5h${w}" stroke="#373d44"/>
 <g fill="#88929c"><circle cx="20" cy="20" r="4"/><circle cx="34" cy="20" r="4"/><circle cx="48" cy="20" r="4"/></g>
 <text x="${w - 20}" y="25" text-anchor="end" fill="#b9c3cf" font-family="system-ui,sans-serif" font-size="12">${title}</text>
-${[...bounds].map(([id, b]) => `<rect data-zone="${escape(id)}" x="${b.x - 2}" y="${b.y}" width="${b.right - b.x + 4}" height="${b.bottom - b.y}" rx="2" fill="transparent"/>`).join("")}
+${[...bounds].map(([id, b]) => `<rect data-zone="${escape(id)}" x="${b.x - 2}" y="${b.y}" width="${b.right - b.x + 4}" height="${b.bottom - b.y}" rx="1" fill="transparent"/>`).join("")}
 <g font-family="Menlo,Consolas,monospace" font-size="15" fill="#e6edf3" xml:space="preserve">${body}</g></svg>`;
 }

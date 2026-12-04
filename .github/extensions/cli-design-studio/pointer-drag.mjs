@@ -70,7 +70,7 @@ export function installDrag({ sourceAt, targetAt, preview, commit, message }) {
     if (!active) return;
     ev.preventDefault();
     if (target) commit(source, target);
-    else message("Nothing moved. Drop on a highlighted layer, frame or scenario.");
+    else message("Nothing moved. Drop on a highlighted element, frame or scenario.");
   });
   for (const type of ["pointercancel", "lostpointercapture"]) document.addEventListener(type, ev => {
     if (grab?.pointerId === ev.pointerId && (type === "pointercancel" || ev.target === document.documentElement)) release();

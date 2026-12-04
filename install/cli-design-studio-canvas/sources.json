@@ -3,7 +3,7 @@
   "encoding": "zlib-base64",
   "parts": [
     {
-      "sha256": "0554a2384e70347080c852be712be580ac6608ed63cb288e3ca37bee974ac7c6",
+      "sha256": "2a5b74d3cd87585d0272e89f2ecaa7c0ea22b9355611da31c761054f328d8868",
       "paths": [
         "src/canvas/editor/actions.mjs",
         "src/canvas/editor/behavior.mjs",
@@ -21,16 +21,15 @@
         "src/canvas/editor/exports.mjs",
         "src/canvas/editor/fixture-check.mjs",
         "src/canvas/editor/fixture-terminal.mjs",
-        "src/canvas/editor/gherkin.mjs",
-        "src/canvas/editor/index.html",
-        "src/canvas/editor/integrations.mjs",
-        "src/canvas/editor/issue-list-example.mjs",
-        "src/canvas/editor/lesson.mjs"
+        "src/canvas/editor/index.html"
       ]
     },
     {
-      "sha256": "e37ea44f1a92dd829077fe01f9635cdf763fffd82f3ac1fd27adb91bfac24ac3",
+      "sha256": "ab8a8ea0d259cc63cd231f6d82212d940098b372d9e936b1a939b25d6ef617d4",
       "paths": [
+        "src/canvas/editor/integrations.mjs",
+        "src/canvas/editor/issue-list-example.mjs",
+        "src/canvas/editor/lesson.mjs",
         "src/canvas/editor/mock-fixture.mjs",
         "src/canvas/editor/model.mjs",
         "src/canvas/editor/pane-controls.mjs",
@@ -45,19 +44,24 @@
         "src/canvas/editor/server.mjs",
         "src/canvas/editor/spotlight.mjs",
         "src/canvas/editor/store.mjs",
-        "src/canvas/editor/studio-mark.svg",
-        "src/canvas/editor/studio.css"
+        "src/canvas/editor/studio-mark.svg"
       ]
     },
     {
-      "sha256": "122d4190a1b6c6400809a556639fa966b011b2592e22cd41b22f5f97c555a340",
+      "sha256": "9fe3b5e6365202ce08d0751375ca2c54c035a15cd474d68e0e70838938b18a94",
       "paths": [
+        "src/canvas/editor/studio.css",
         "src/canvas/editor/studio.mjs",
         "src/canvas/editor/terminal.mjs",
         "src/canvas/editor/trial-access.mjs",
         "src/canvas/editor/workbench.mjs",
         "evals/cleanup",
-        "evals/designcli/projection.go",
+        "evals/designcli/projection.go"
+      ]
+    },
+    {
+      "sha256": "c013c177edecc7a6c95604cfd493ffd471d13ea324e68a1645590f674debe28d",
+      "paths": [
         "evals/designcli/register.go",
         "evals/designcli/register_test.go",
         "evals/ghmock/behavior.d.mts",
@@ -66,24 +70,19 @@
         "evals/ghmock/request-signature.mjs",
         "evals/ghmock/sandbox.sb",
         "evals/ghmock/transport.d.mts",
-        "evals/ghmock/transport.mjs"
-      ]
-    },
-    {
-      "sha256": "37398e7a65e0fc62a0da65b34f244a68455e53a68402810ac0781a8bd93815d2",
-      "paths": [
+        "evals/ghmock/transport.mjs",
         "evals/package-lock.json",
         "evals/package.json",
         "evals/replay",
         "evals/run",
         "evals/smoke",
-        "evals/src/backends/design-world.ts",
-        "evals/src/backends/design.ts"
+        "evals/src/backends/design-world.ts"
       ]
     },
     {
-      "sha256": "dd73c92a64200997501f1039220fe487a591a245903b6be7908acc8d61f439a7",
+      "sha256": "7bb2eb4eef7c45934ba57fedf7d60aa9d6269407e0c8afeda709a3b537f8723d",
       "paths": [
+        "evals/src/backends/design.ts",
         "evals/src/backends/mock-events.ts",
         "evals/src/backends/mock-terminal.ts",
         "evals/src/backends/mock.ts",
@@ -122,18 +121,18 @@
         "evals/src/suites/events/grading/task.ts",
         "evals/src/suites/events/limit.ts",
         "evals/src/suites/events/scenarios.ts",
-        "evals/src/suites/events/scenarios/definition.ts",
+        "evals/src/suites/events/scenarios/definition.ts"
+      ]
+    },
+    {
+      "sha256": "b8614450b7f2a0bd0c0bd210ef874ca55824287add1c731d8733eb0d8a84da7b",
+      "paths": [
         "evals/src/suites/events/scenarios/full-delegation.ts",
         "evals/src/suites/events/scenarios/listen-at-limit.ts",
         "evals/src/suites/events/scenarios/notify-review.ts",
         "evals/src/suites/events/scenarios/pull-after-close.ts",
         "evals/src/suites/events/scenarios/pull-after-merge.ts",
-        "evals/src/suites/events/scenarios/review-loop.ts"
-      ]
-    },
-    {
-      "sha256": "cf104a83da0c7024fa4f74530d6e60cd28618dbd1da2fbde64af6168bc9c4880",
-      "paths": [
+        "evals/src/suites/events/scenarios/review-loop.ts",
         "evals/src/suites/events/smoke-protocol.ts",
         "evals/src/suites/events/suite.ts",
         "evals/src/suites/feature/definition.ts",
@@ -160,15 +159,15 @@
         "script/ghmock/gqlscaffold.go",
         "script/ghmock/graphqlcheck.go",
         "script/ghmock/introspection.go",
-        "script/ghmock/log.go",
-        "script/ghmock/main.go",
-        "script/ghmock/process_unix.go",
-        "script/ghmock/process_windows.go"
+        "script/ghmock/log.go"
       ]
     },
     {
-      "sha256": "cebaa4ba23febc88285ca69bb65b0e27f0bd294b773600ccffd4a2b739661e39",
+      "sha256": "8be32c7f83a3e21012cc33b98af0c151b824906726a8c670c29ec6cee0c129e9",
       "paths": [
+        "script/ghmock/main.go",
+        "script/ghmock/process_unix.go",
+        "script/ghmock/process_windows.go",
         "script/ghmock/report.go",
         "script/ghmock/request.go",
         "script/ghmock/restcheck.go",
@@ -187,7 +186,12 @@
         "script/ghmock/terminal_windows.go",
         "script/ghmock/tls.go",
         "script/ghmock/trim.go",
-        "script/upstream.json",
+        "script/upstream.json"
+      ]
+    },
+    {
+      "sha256": "980aae5973cf224c81989b786da25227d4018e1517d632feaddfe4eeb338468d",
+      "paths": [
         "skills/gh/SKILL.md"
       ]
     }

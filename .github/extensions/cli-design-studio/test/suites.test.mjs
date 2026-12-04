@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { harnessFeature, suitePlan, scenarioSuites } from "../eval-suites.mjs";
-import { prepareModelRunner, prepareTool } from "../eval-prep.mjs";
+import { nodeBinary, prepareModelRunner, prepareTool } from "../eval-prep.mjs";
 import { cliModelToken, trialAccess } from "../trial-access.mjs";
 import { key, newDesign } from "../model.mjs";
 
@@ -199,4 +199,7 @@ test("automatic preparation installs only missing dependencies with consent, bui
     assert.equal(env.GIT_EXEC_PATH, helpers);
     assert.equal(env.GH_TOKEN, undefined);
   });
+  assert.equal(nodeBinary("/Users/designer/Library/Caches/copilot-sdk/cli/1.0.0/copilot"), "node");
+  assert.equal(nodeBinary("/opt/homebrew/bin/node"), "/opt/homebrew/bin/node");
+  assert.equal(nodeBinary("C:\\Program Files\\nodejs\\node.exe"), "C:\\Program Files\\nodejs\\node.exe");
 });

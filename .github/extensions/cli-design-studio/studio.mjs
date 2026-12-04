@@ -1,12 +1,12 @@
-import { holdMs, output, palette, presetElement, primer, terminalStyles } from "./model.mjs";
+import { breakage, grade, holdMs, output, palette, presetElement, primer, terminalStyles } from "./model.mjs";
 import { columnRuler, escape as e, spinner, terminalSVG } from "./terminal.mjs";
 import { installDrag } from "./pointer-drag.mjs";
 import { installMenus, instruments, zooms } from "./workbench.mjs";
 import { installSpotlight } from "./spotlight.mjs";
-import { evalScreen } from "./eval-view.mjs";
+import { evalHistoryBody, evalScreen, evalSettingsBody } from "./eval-view.mjs";
 import { runLogViewer } from "./run-log-view.mjs";
 import { installGraderHelp } from "./eval-help.mjs";
-import { componentFields, draftOutput, editChoices, editTable, readComponent } from "./component-form.mjs";
+import { componentFields, draftOutput, editChoices, editPreconditions, editTable, preconditionSummary, preconditionsFields, readComponent, readPreconditions } from "./component-form.mjs";
 import { updateCriteriaEditor } from "./criteria-editor.mjs";
 import { editableProps } from "./components.mjs";
 import { defaultPanes, panelGroup, panels, paneKeys, revealPane, togglePane } from "./panes.mjs";
@@ -26,6 +26,7 @@ const panes = installPaneControls({
 });
 const bytes = new TextEncoder();
 const doc = () => state.design, view = () => state.view;
+const viewMode = () => ({ interactive: view().interactive !== false, stream: view().stream ?? "all" });
 const scenario = () => doc().scenarios.find(s => s.id === view().scenario);
 const step = () => scenario().steps.find(f => f.id === view().step);
 const element = () => step().elements.find(el => el.id === view().element);
@@ -33,6 +34,15 @@ const version = () => ({ id: state.id, revision: state.revision });
 const catalog = () => [...palette, ...doc().custom];
 const template = k => catalog().find(t => t.kind === k);
 const layerName = el => el.name || template(el.kind).label;
+function updateReviewIndicator(targetDoc = doc()) {
+  const dot = $("#review-dot");
+  if (!dot || !targetDoc) return;
+  const g = grade(targetDoc), b = breakage(targetDoc);
+  const count = g.unacknowledged + (b.status === "at risk" ? b.changes.length : 0);
+  dot.hidden = count === 0;
+  dot.title = count ? `${count} unacknowledged review issue${count === 1 ? "" : "s"}` : "";
+  dot.setAttribute("aria-label", dot.title || "No unacknowledged review issues");
+}
 const glyphs = new Map(Object.entries({
   header: "M3 4v8m6-8v8M3 8h6m3-3h2m-2 3h2m-2 3h2", table: "M2 3h12v10H2zM2 6.5h12M6 3v10",
   detail: "M2 3h4v10H2zM9 4h5M9 8h5M9 12h3", state: "M8 2l6 6-6 6-6-6zM7 8h2",
@@ -93,11 +103,11 @@ async function guarded(fn) {
 function ensureSaved() {
   if (dirty) throw new Error("Save or discard your property edits first.");
 }
-async function refresh() {
-  const before = editCount;
+async function refresh(before = editCount) {
   const latest = await rpc("get_state");
   const tab = latest.view.tab;
   if (tab === "review") report = await rpc("get_report");
+  if (tab === "scenarios") suites = await rpc("get_eval_suites").catch(() => []);
   if (tab === "evals") [suites, trials, evalSetup, latest.evalHistory] = await Promise.all([rpc("get_eval_suites"), rpc("get_evals", { standaloneOnly: true }), rpc("get_eval_setup", { includeModel:false }), rpc("get_history")]);
   if (tab === "editor" && latest.view.dock === "history") historyRows = await rpc("get_history");
   if (editCount !== before) { notice("Your new property edits have not been saved."); return; }
@@ -107,7 +117,7 @@ async function refresh() {
     handledLog=latest.logRequest.stamp; await openRunDetails(latest.logRequest.run,latest.logRequest);
   }
 }
-async function go(delta) { ensureSaved(); await rpc("navigate", delta); await refresh(); }
+async function go(delta) { ensureSaved(); const before = editCount; await rpc("navigate", delta); await refresh(before); }
 function focusInspector() { if (stackedInspector.matches && !guide.active()) $("#properties-title")?.focus(); }
 async function inspectElement(id) {
   await go({ inspector: "element", element: id, dock: "properties", playing: false }); focusInspector();
@@ -147,39 +157,45 @@ function drawPalette() {
 }
 function stage() {
   const s = scenario(), f = step(), index = s.steps.indexOf(f);
-  const mode = view().mode;
-  const byteCount = stream => count(bytes.encode(output(f, stream)).length, "byte");
+  const vm = viewMode();
+  const byteCount = stream => count(bytes.encode(output(f, stream, vm.interactive)).length, "byte");
+  const preText = preconditionSummary(doc(), s);
   return `<section class="stage" aria-labelledby="frame-title"><div class="section-head viewbar"><div><p class="context">${e(s.title)} <span aria-hidden="true">/</span> Frame ${index + 1}</p><h2 id="frame-title" tabindex="-1">${e(f.title)}</h2></div>
-    <div class="switch" role="group" aria-label="Output stream">${["tty", "stdout", "stderr"].map(m =>
-      `<button data-mode="${m}" aria-pressed="${m === view().mode}">${m === "tty" ? "Terminal" : m}</button>`).join("")}</div></div>
+    <div class="output-controls">
+      <div class="switch stream-tabs" role="group" aria-label="Output stream">${[["all", "All"], ["stdout", "stdout"], ["stderr", "stderr"]].map(([m, label]) =>
+        `<button type="button" data-stream="${m}" aria-pressed="${m === vm.stream}">${label}</button>`).join("")}</div>
+      <div class="switch mode-radio" role="radiogroup" aria-label="Output mode">${[[true, "Interactive"], [false, "Non-interactive"]].map(([val, label]) =>
+        `<button type="button" role="radio" data-interactive="${val}" aria-checked="${val === vm.interactive}">${label}</button>`).join("")}</div>
+    </div></div>
     <figure class="proof" data-tool="${view().tool}"><div class="proof-scroll" data-drop="end" role="region" tabindex="0" aria-label="Terminal artboard, ${doc().width} columns">
-      <div class="proof-sheet"><div class="artboard-name">${e(f.title)}</div>${view().rulers ? columnRuler(doc().width) : ""}<div class="terminal">${terminalSVG(doc(), s, f, mode, true)}</div></div></div>
+      <div class="proof-sheet"><div class="artboard-name">${e(f.title)}</div>${view().rulers ? columnRuler(doc().width) : ""}<div class="terminal">${terminalSVG(doc(), s, f, vm, true)}</div></div></div>
       <div id="type-surface" hidden><label for="artboard-text">Edit <span id="type-channel"></span></label>
       <textarea id="artboard-text" class="code" rows="3" spellcheck="false"></textarea><div>${button("type-apply", "Apply text")}${button("type-cancel", "Cancel")}</div></div>
-      <figcaption class="metadata"><span>${doc().width} columns</span><span><code>stdout</code> <span data-bytes="stdout">${byteCount("stdout")}</span></span><span><code>stderr</code> <span data-bytes="stderr">${byteCount("stderr")}</span></span>
+      <figcaption class="metadata"><span>${doc().width} columns</span><span>${vm.interactive ? "Interactive" : "Non-interactive"}</span><span><code>stdout</code> <span data-bytes="stdout">${byteCount("stdout")}</span></span><span><code>stderr</code> <span data-bytes="stderr">${byteCount("stderr")}</span></span>
+      <button type="button" class="meta-preconditions" data-act="open-scenario-spec" title="Open full Scenario editor for criteria, side effects, and preconditions">${preText ? `Scenario spec: ${e(preText)}` : "Scenario spec"}</button>
       <span class="exit">${f.exit === null ? "Process running" : `Exit ${f.exit}`}</span></figcaption></figure>
     <div data-divider="timeline"></div><div class="sequence" id="timeline-pane"><div class="section-head"><div><h3><button type="button" class="pane-toggle" data-pane-toggle="timeline" aria-controls="timeline-frames">Scenario timeline</button></h3><small>${e(s.title)} · ${count(s.steps.length, "frame")}</small></div><div class="frame-buttons">
     ${iconButton("prev-frame", "prev", "Previous frame", index === 0 ? "disabled" : "")}${button("play", glyph(view().playing ? "stop" : "play") + (view().playing ? "Stop" : "Play"), `aria-label="${view().playing ? "Stop playback" : "Play scenario"}" aria-pressed="${view().playing}"`)}${iconButton("next-frame", "next", "Next frame", index === s.steps.length - 1 ? "disabled" : "")}
     ${button("frame-add", "+ Frame")}${closePane("timeline")}</div></div>
     <div class="strip" id="timeline-frames" role="group" aria-label="Frames in ${e(s.title)}">${s.steps.map((x, i) => {
-      const sample = summaryLine(mode === "tty" && x.send ? `$ ${x.send}` : output(x, mode));
+      const sample = summaryLine(vm.interactive && vm.stream === "all" && x.send ? `$ ${x.send}` : output(x, vm.stream, vm.interactive));
       return `<button data-grab data-frame="${e(x.id)}" data-owner="${e(s.id)}" aria-current="${x.id === f.id}" title="${e(`${x.title} · ${sample.slice(0, 120)}`)}">
         <span class="frame-number">${i + 1}</span><span class="ticket-title">${e(x.title)}</span>${grip}
-        <span class="mini-screen" aria-hidden="true">${terminalSVG(doc(), s, x, mode)}</span><span class="hold">${holdMs(x) / 1000}s</span></button>`;
+        <span class="mini-screen" aria-hidden="true">${terminalSVG(doc(), s, x, vm)}</span><span class="hold">${holdMs(x) / 1000}s</span></button>`;
     }).join("")}</div></div></section>`;
 }
 function layerStack() {
   const f = step();
-  return `<section class="layer-stack" id="layers-pane" aria-labelledby="layers-title"><div class="section-head"><h2 id="layers-title"><button type="button" class="pane-toggle" data-pane-toggle="layersOpen" aria-controls="layers-body">Layers</button></h2><div class="pane-head-end"><span class="hint">${count(f.elements.length, "layer")}</span>${closePane("layers")}</div></div>
+  return `<section class="layer-stack" id="layers-pane" aria-labelledby="layers-title"><div class="section-head"><h2 id="layers-title"><button type="button" class="pane-toggle" data-pane-toggle="layersOpen" aria-controls="layers-body">Elements</button></h2><div class="pane-head-end"><span class="hint">${count(f.elements.length, "element")}</span>${closePane("layers")}</div></div>
     <div id="layers-body"><div class="layers" data-drop="end">${f.elements.map((x, i) => `<div class="layer-entry${x.hidden ? " off" : ""}">
-      <button class="icon-button" data-eye="${e(x.id)}" aria-label="${x.hidden ? "Show" : "Hide"} ${e(layerName(x))}" title="${x.hidden ? "Show" : "Hide"} layer" ${x.locked ? "disabled" : ""}>${glyph(x.hidden ? "hidden" : "eye")}</button>
+      <button class="icon-button" data-eye="${e(x.id)}" aria-label="${x.hidden ? "Show" : "Hide"} ${e(layerName(x))}" title="${x.hidden ? "Show" : "Hide"} element" ${x.locked ? "disabled" : ""}>${glyph(x.hidden ? "hidden" : "eye")}</button>
       <button class="layer" data-element="${e(x.id)}" data-grab
       data-index="${i}" aria-current="${view().inspector === "element" && x.id === view().element}">
       ${glyph(x.kind)}<span class="name">${e(layerName(x))}</span>${grip}</button>
-      <button class="icon-button lock" data-lock="${e(x.id)}" aria-label="${x.locked ? "Unlock" : "Lock"} ${e(layerName(x))}" title="${x.locked ? "Unlock" : "Lock"} layer">${glyph(x.locked ? "lock" : "unlocked")}</button></div>`).join("") ||
-      `<div class="empty">${glyph("layers")}<h3>This frame has no layers</h3><p>Add the first line of terminal output.</p>${button("browse-elements", "Choose an element")}</div>`}</div>
+      <button class="icon-button lock" data-lock="${e(x.id)}" aria-label="${x.locked ? "Unlock" : "Lock"} ${e(layerName(x))}" title="${x.locked ? "Unlock" : "Lock"} element">${glyph(x.locked ? "lock" : "unlocked")}</button></div>`).join("") ||
+      `<div class="empty">${glyph("layers")}<h3>This frame has no elements</h3><p>Add the first element of terminal output.</p>${button("browse-elements", "Choose an element")}</div>`}</div>
     ${f.elements.length ? '<div class="append-slot" data-drop="end">Drop to append</div>' : ""}
-    <div class="layer-tools">${iconButton("add-text", "plus", "New text layer")}${iconButton("duplicate", "copy", "Duplicate selection", can("duplicate") ? "" : "disabled")}
+    <div class="layer-tools">${iconButton("add-text", "plus", "New text element")}${iconButton("duplicate", "copy", "Duplicate selection", can("duplicate") ? "" : "disabled")}
       ${iconButton("remove", "trash", "Remove selection", can("remove") ? "" : "disabled")}</div></div></section>`;
 }
 function properties() {
@@ -191,16 +207,15 @@ function properties() {
       field("help", "Help available to the eval agent", doc().help, { rows: 4, code: true }) +
       `<details><summary>Shared CLI behavior</summary><p>Declare new commands or flag-triggered changes once. Existing commands share the same local repository. No API replies are required for supported resources.</p>${field("behaviorModel","Commands and starting state (JSON)",JSON.stringify(doc().behaviorModel??{version:1,commands:[],seed:{records:{}}},null,2),{rows:8,code:true})}</details>`;
   } else if (type === "scenario") {
-    fields = field("title", "Scenario name", s.title, { attrs: 'required maxlength="160"' }) + field("mode", "Supported output", s.mode,
-      { choices: [["both", "Terminal and pipes"], ["tty", "Terminal only"], ["pipe", "Pipes only"]] }) +
-      (s.mode === "both" ? field("evalOutput", "Eval output", s.evalOutput ?? "auto", { choices: [["auto","Default for this scenario"],["tty","Terminal"],["pipe","Piped output"]] }) : "") +
-      field("criteria", "Acceptance criteria", s.criteria, { rows: 5, code: true }) +
-      field("effects", "Expected side effects", s.effects, { rows: 2 }) + field("task", "Blind agent task", s.task, { rows: 3 }) +
-      field("behavior", "Design CLI behavior", s.behavior ?? "screens", { choices: [["world","Shared local repository"],["screens","Recorded screens (legacy)"],["issue-list","List fixture issues"],["issue-count","Count fixture issues"]] }) +
-      `<details${s.behavior && s.behavior !== "screens" ? " open" : ""}><summary>Scenario data</summary>${s.behavior==="world"?
-        field("seed","Starting state override (optional JSON)",s.seed?JSON.stringify(s.seed,null,2):"",{rows:4,code:true})+
-        field("outcome","Mutation to grade (optional JSON)",s.outcome?JSON.stringify(s.outcome,null,2):"",{rows:4,code:true}):
-        field("issues", "Issues: number, title and state (JSON)", JSON.stringify(s.issues ?? [], null, 2), { rows: 5, code: true })}</details>`;
+    const preText = preconditionSummary(doc(), s);
+    const criteriaLines = s.criteria.trim() ? s.criteria.trim().split("\n").length : 0;
+    fields = `<div class="spec-link-card"><strong>Scenario expectations</strong>
+      <p>Acceptance criteria (${criteriaLines ? count(criteriaLines, "line") : "none"}), blind agent task, side effects, and preconditions live in the dedicated <strong>Scenarios</strong> tab.</p>
+      ${preText ? `<p class="small">Preconditions: ${e(preText)}</p>` : ""}
+      <button type="button" class="accent" data-act="open-scenario-spec">Edit scenario spec →</button></div>` +
+      field("title", "Scenario name", s.title, { attrs: 'required maxlength="160"' }) +
+      field("mode", "Supported output", s.mode,
+        { choices: [["both", "Interactive and non-interactive"], ["tty", "Interactive only"], ["pipe", "Non-interactive only"]] });
   } else if (type === "step") {
     fields = field("title", "Frame name", f.title, { attrs: 'required maxlength="160"' }) + field("send", "Command or input", f.send ?? "", { code: true, rows: 2 }) +
       `<label class="check"><input type="checkbox" name="enter"${f.send === "" ? " checked" : ""}> An empty input means press Enter</label>` +
@@ -211,10 +226,10 @@ function properties() {
   } else {
     const t = template(el.kind), props = editableProps(el);
     context = t.ref ? `<a target="_blank" rel="noreferrer" href="${primer + t.ref}">Primer: ${e(t.label)}</a>` : "Custom element · not covered by Primer";
-    fields = field("name", "Layer name", el.name || "", { attrs: `maxlength="120" placeholder="${e(t.label)}"` }) +
+    fields = field("name", "Element name", el.name || "", { attrs: `maxlength="120" placeholder="${e(t.label)}"` }) +
       (el.criterion ? `<p>${e(el.criterion)}</p>` : "") + (props ? componentFields(el.kind, props) :
-        field("tty", "Terminal text", el.tty, { code: true, rows: 4 }) +
-        field("pipe", "Exact piped text", el.pipe, { code: true, rows: 4 }) + field("stream", "Output stream", el.stream, { choices: opts("stdout", "stderr") })) +
+        field("tty", "Interactive terminal text", el.tty, { code: true, rows: 4 }) +
+        field("pipe", "Non-interactive output text", el.pipe, { code: true, rows: 4 }) + field("stream", "Output stream", el.stream, { choices: opts("stdout", "stderr") })) +
       field("style", "Terminal style", el.style || "auto", { choices: opts(...terminalStyles) }) +
       (el.flag || !props || ["input","confirm","editor","select","multi"].includes(el.kind) ? field("flag", "Non-interactive flag alternative", el.flag, { code: true }) : "");
   }
@@ -226,18 +241,112 @@ function properties() {
   }
   return `<section class="inspector" aria-labelledby="properties-title"><div class="section-head"><h2 id="properties-title" tabindex="-1">Properties</h2>
     <a class="back-preview" href="#frame-title">Back to preview</a></div>
-    <label class="sr" for="inspect">Inspect layer</label><select id="inspect">${[["design", "Design"], ["scenario", "Scenario"], ["step", "Frame"],
+    <label class="sr" for="inspect">Inspect target</label><select id="inspect">${[["design", "Design"], ["scenario", "Scenario"], ["step", "Frame"],
       ...(el ? [["element", template(el.kind).label]] : [])].map(([v, label]) => `<option value="${v}" ${v === type ? "selected" : ""}>${e(label)}</option>`).join("")}</select>
     <form class="fields" id="property-form">${context ? `<p class="small">${context}</p>` : ""}
-      ${type === "element" && el.locked ? `<p>Locked layer. ${button("lock", "Unlock to edit")}</p>` : ""}
+      ${type === "element" && el.locked ? `<p>Locked element. ${button("lock", "Unlock to edit")}</p>` : ""}
       <fieldset ${type === "element" && el.locked ? "disabled" : ""}>${fields}</fieldset>
       <p class="small save-state" id="save-state" role="status">No unsaved changes</p>
       <div class="actions"><button type="submit" class="primary" disabled>Save changes</button>${button("discard", "Discard", "disabled")}</div></form>
     ${actions ? `<hr>${actions}` : ""}</section>`;
 }
+function latestScenarioEval(scenarioId) {
+  const matching = (suites ?? []).filter(su => su.revision === state.revision && su.method === "harness");
+  for (const su of matching) {
+    const row = su.rows?.find(r => r.scenario === scenarioId);
+    if (row) return row;
+  }
+}
+const evalStatusText = { passed: "Pass", failed: "Fail", running: "Running", queued: "Queued", blocked: "Blocked", cancelled: "Stopped", unconfirmed: "Unconfirmed" };
+function scenariosTab() {
+  const s = scenario(), all = doc().scenarios, idx = all.indexOf(s);
+  const modeLabels = { both: "Interactive and non-interactive", tty: "Interactive only", pipe: "Non-interactive only" };
+  const row = latestScenarioEval(s.id);
+  const unit = row?.units?.[0];
+  const graders = unit?.graders ?? [];
+  const graderSummary = graders.length ? ` (${graders.filter(g => g.passed).length}/${graders.length} graders)` : "";
+  const vm = viewMode();
+  return `<div class="spec-workspace">
+    <aside class="spec-sidebar" aria-label="Scenarios">
+      <div class="spec-sidebar-head"><h2>Scenarios (${all.length})</h2>${button("scenario-add", "+ Add")}</div>
+      <div class="spec-scenario-list">${all.map(item => {
+        const pre = preconditionSummary(doc(), item);
+        const evalRow = latestScenarioEval(item.id);
+        return `<button type="button" class="spec-sc-card" data-spec-scenario="${e(item.id)}" aria-current="${item.id === s.id}">
+          <span class="spec-sc-title"><strong>${e(item.title)}</strong>${evalRow ? `<span class="spec-pill" data-grade="${e(evalRow.status)}">${e(evalStatusText[evalRow.status] ?? evalRow.status)}</span>` : ""}</span>
+          <span class="spec-sc-meta">${count(item.steps.length, "frame")}${pre ? ` · ${e(pre)}` : ""}</span>
+        </button>`;
+      }).join("")}<button type="button" class="spec-sc-add" data-act="scenario-add">+ New scenario</button></div>
+    </aside>
+    <form class="spec-main fields" id="property-form" data-scenario-workbench>
+      <div class="spec-topbar">
+        <div class="spec-topbar-row1">
+          <div class="spec-title-wrap">
+            <p class="spec-eyebrow">Scenario ${idx + 1} of ${all.length} · ${e(modeLabels[s.mode] ?? s.mode)}</p>
+            <input class="spec-title-input" name="title" value="${e(s.title)}" required maxlength="160" aria-label="Scenario name">
+          </div>
+          <div class="spec-topbar-right">
+            <div class="spec-topbar-actions">
+              <button type="button" class="accent" data-act="open-visual">Open in Visual editor →</button>
+              <button type="button" data-eval-one="${e(s.id)}">Run eval</button>
+              ${button("discard", "Discard", "disabled")}
+              <button type="submit" class="primary" disabled>Save changes</button>
+            </div>
+            <p class="small save-state" id="save-state" role="status">No unsaved changes</p>
+          </div>
+        </div>
+        <div class="spec-meta-row">
+          <label>Output support <select name="mode">${[["both", "Interactive and non-interactive"], ["tty", "Interactive only"], ["pipe", "Non-interactive only"]].map(([v, t]) => `<option value="${v}"${v === s.mode ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+          ${s.mode === "both" ? `<label>Eval output <select name="evalOutput">${[["auto", "Default"], ["tty", "Interactive"], ["pipe", "Non-interactive"]].map(([v, t]) => `<option value="${v}"${v === (s.evalOutput ?? "auto") ? " selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
+          <label>Eval behavior <select name="behavior">${[["screens", "Recorded screens"], ["world", "Shared local repository"], ["issue-list", "List fixture issues"], ["issue-count", "Count fixture issues"]].map(([v, t]) => `<option value="${v}"${v === (s.behavior ?? "screens") ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+          ${row ? `<span class="spec-pill" data-grade="${e(row.status)}">Latest eval: ${e(row.status === "passed" ? "Passed" : row.status === "failed" ? "Failed" : row.status)}${e(graderSummary)}</span>` : ""}
+        </div>
+      </div>
+      <div class="spec-body">
+        <div class="spec-grid-2">
+          <section class="spec-card">
+            <div class="spec-card-head"><h3>Acceptance criteria <span class="spec-pill">Gherkin</span></h3><span class="hint">Human &amp; grader contract</span></div>
+            <label class="spec-field"><span class="sr">Acceptance criteria</span><textarea name="criteria" rows="9" class="code" spellcheck="false" placeholder="Given ...\nWhen I run \`gh ...\`\nThen ...">\n${e(s.criteria)}</textarea></label>
+          </section>
+          <div class="spec-stack">
+            <section class="spec-card">
+              <div class="spec-card-head"><h3>Blind agent task</h3><span class="spec-pill signal">Shown to eval agent</span></div>
+              <label class="spec-field"><span class="sr">Blind agent task</span><textarea name="task" rows="3" placeholder="Describe the user goal without naming the exact command or flags.">\n${e(s.task)}</textarea></label>
+            </section>
+            <section class="spec-card">
+              <div class="spec-card-head"><h3>Expected side effects</h3><span class="spec-pill">Grader rubric only</span></div>
+              <label class="spec-field"><span class="sr">Expected side effects</span><textarea name="effects" rows="3" placeholder="Describe repository mutations or confirm read-only behavior.">\n${e(s.effects)}</textarea></label>
+            </section>
+          </div>
+        </div>
+        ${preconditionsFields(doc(), s, true)}
+        <details class="spec-card spec-grading-card"${s.behavior && s.behavior !== "screens" ? " open" : ""}>
+          <summary><strong>Eval grading contract</strong> <span class="hint">Optional mutation assertions or legacy issue fixture rows</span></summary>
+          ${s.behavior === "world"
+            ? field("outcome", "Mutation to grade (optional JSON)", s.outcome ? JSON.stringify(s.outcome, null, 2) : "", { rows: 5, code: true })
+            : field("issues", "Legacy fixture issues: number, title and state (JSON)", JSON.stringify(s.issues ?? [], null, 2), { rows: 5, code: true })}
+        </details>
+        <section class="spec-card">
+          <div class="spec-card-head"><h3>Modeled screens &amp; timeline (${count(s.steps.length, "frame")})</h3><button type="button" class="accent" data-act="open-visual">Edit screens in Visual editor →</button></div>
+          <div class="spec-frames-strip">${s.steps.map((x, i) => `<button type="button" class="spec-frame-card" data-open-frame="${e(x.id)}" title="Open ${e(x.title)} in Visual editor">
+            <span class="spec-frame-head"><span class="frame-number">${i + 1}</span><span class="ticket-title">${e(x.title)}</span></span>
+            <span class="mini-screen" aria-hidden="true">${terminalSVG(doc(), s, x, vm)}</span>
+            <span class="spec-frame-foot"><code>${e(x.send === null ? "(no input)" : x.send === "" ? "Enter" : x.send.slice(0, 40))}</code><span>${x.exit === null ? "Running" : `Exit ${x.exit}`}</span></span>
+          </button>`).join("")}</div>
+        </section>
+        <div class="spec-foot-actions">
+          ${button("up", "Move scenario up", idx === 0 ? "disabled" : "")}
+          ${button("down", "Move scenario down", idx + 1 === all.length ? "disabled" : "")}
+          ${button("duplicate", "Duplicate scenario")}
+          ${button("remove", "Remove scenario", all.length <= 1 ? "disabled" : "")}
+        </div>
+      </div>
+    </form>
+  </div>`;
+}
 function dock() {
   const h = view().dock === "history";
-  return `<aside class="right-dock" id="right-dock" aria-label="Layer and document panels">${layerStack()}<div data-divider="layers"></div><div class="document-pane" id="inspector-pane"><div class="dock-tabs">
+  return `<aside class="right-dock" id="right-dock" aria-label="Elements and document panels">${layerStack()}<div data-divider="layers"></div><div class="document-pane" id="inspector-pane"><div class="dock-tabs">
     <button type="button" class="pane-toggle" data-pane-toggle="inspectorOpen" aria-controls="dock-body"><span class="folded-tab">${h ? "History" : "Properties"}</span></button>
     ${button("show-properties", "Properties", `aria-pressed="${!h}"`)}${button("show-history", "History", `aria-pressed="${h}"`)}${closePane("inspector")}</div>
     <div id="dock-body">${h ? `<section class="history-panel"><h2>History</h2><p class="hint">Restore any state as a new revision.</p>
@@ -245,19 +354,57 @@ function dock() {
       ${glyph("history")}<span>${e(r.label)}</span><small>r${r.revision}</small></button>`).join("")}
       ${historyRows.at(-1)?.revision > 1 ? button("older-history", "Earlier revisions") : ""}</section>` : properties()}</div></div></aside>`;
 }
+const dispositionLabels = {
+  deviation: "Intentional Primer deviation",
+  "false-positive": "Grading false positive",
+  acknowledged: "Reviewed and accepted",
+};
+const inlineCode = text => String(text).split(/(`[^`\n]+`)/).map(s =>
+  s.length > 2 && s.startsWith("`") && s.endsWith("`") ? `<code>${e(s.slice(1, -1))}</code>` : e(s)).join("");
+function reviewCard(x) {
+  const ack = x.acknowledged;
+  const badge = ack ? "Acknowledged" : x.status === "failed" ? "Failed" : x.status === "review" ? "Needs review" : "Passed";
+  const badgeKind = ack ? "acknowledged" : x.status;
+  const showDiff = x.status !== "passed" && (x.actual || x.expected);
+  return `<article class="review-card" data-review-status="${badgeKind}">
+    <div class="review-card-head">
+      <span class="review-badge" data-check-status="${badgeKind}">${badge}</span>
+      <div class="review-card-title"><strong>${inlineCode(x.message)}</strong><span class="review-where">${e(x.where)}</span></div>
+    </div>
+    <p class="review-subject"><strong>Graded:</strong> ${e(x.subject)}</p>
+    <p class="review-problem">${inlineCode(x.problem)}</p>
+    ${showDiff ? `<div class="review-diff">
+      <div class="diff-actual"><h4>Actual output</h4><pre>${e(x.actual || "(empty)")}</pre></div>
+      <div class="diff-expected"><h4>Expected (Primer)</h4><pre>${e(x.expected || "(see Primer rule)")}</pre></div>
+    </div>` : `<pre class="review-observed">${e(x.actual || x.observed)}</pre>`}
+    ${ack ? `<p class="review-ack-note"><strong>${e(dispositionLabels[ack.status] ?? ack.status)}</strong>${ack.note ? `: ${e(ack.note)}` : ""}</p>` : ""}
+    <div class="review-actions">
+      <button type="button" data-rule="${x.i}">Locate in editor</button>
+      ${x.status !== "passed" ? (ack
+        ? `<button type="button" class="plain" data-unack="${x.i}">Reopen</button>`
+        : `<button type="button" data-ack="${x.i}">Acknowledge…</button>`) : ""}
+      <a target="_blank" rel="noreferrer" href="${e(x.ref)}">Primer rule</a>
+    </div>
+  </article>`;
+}
 function reviewTab() {
-  const { primer: p, breakage: b } = report;
+  const p = report?.primer ?? grade(doc()), b = report?.breakage ?? breakage(doc());
   const status = { unassessed: "No baseline", "at risk": "Changes to review", unchanged: "No changes", additions: "New frames" }[b.status] ?? b.status;
-  const labels = { passed: "✓ Passed", failed: "× Failed", review: "! Needs review" };
-  const checklist = Object.entries(labels).reverse().map(([key, label]) => {
-    const items = p.checks.map((x, i) => ({ ...x, i })).filter(x => x.status === key);
-    if (!items.length) return "";
-    return `<details class="check-group" ${key !== "passed" ? "open" : ""}><summary><span data-check-status="${key}">${label}</span> (${items.length})</summary>` +
-      items.map(x => `<details class="rule-detail"><summary>${e(x.message)}</summary><p>${e(x.where)}</p><pre>${e(x.observed)}</pre>
-        <a target="_blank" rel="noreferrer" href="${e(x.ref)}">Primer rule</a> <button data-rule="${x.i}">Locate in editor</button></details>`).join("") + "</details>";
-  }).join("");
-  return `<div class="stack"><section class="group"><h2>Primer review</h2>
-    <p>${p.passed} passed · ${p.findings.length} failed · ${p.manual} need review</p>${checklist}</section>
+  const indexed = p.checks.map((x, i) => ({ ...x, i }));
+  const openFailed = indexed.filter(x => x.status === "failed" && !x.acknowledged);
+  const openReview = indexed.filter(x => x.status === "review" && !x.acknowledged);
+  const acked = indexed.filter(x => Boolean(x.acknowledged));
+  const passed = indexed.filter(x => x.status === "passed");
+  return `<div class="stack"><section class="group">
+    <header><h2>Primer review</h2><strong class="review-state">${p.unacknowledged ? `${p.unacknowledged} need attention` : "All clear"}</strong></header>
+    <p>${p.findings.length} failed · ${p.manual} need review · ${p.acknowledged} acknowledged · ${p.passed} passed</p>
+    ${openFailed.length ? `<details class="check-group" open><summary><span data-check-status="failed">× Failed</span> (${openFailed.length})</summary><div class="review-list">${openFailed.map(reviewCard).join("")}</div></details>` : ""}
+    ${openReview.length ? `<details class="check-group" open><summary><span data-check-status="review">! Needs review</span> (${openReview.length})</summary><div class="review-list">${openReview.map(reviewCard).join("")}</div></details>` : ""}
+    ${!openFailed.length && !openReview.length ? '<p class="review-clear">No unacknowledged Primer issues on this revision.</p>' : ""}
+    ${acked.length ? `<details class="check-group"><summary><span data-check-status="acknowledged">Acknowledged</span> (${acked.length})</summary><div class="review-list">${acked.map(reviewCard).join("")}</div></details>` : ""}
+    ${passed.length ? `<details class="check-group"><summary><span data-check-status="passed">✓ Passed</span> (${passed.length})</summary>${passed.map(x => `<details class="rule-detail"><summary>${e(x.message)} <span class="hint">· ${e(x.where)}</span></summary><p class="hint">Graded: ${e(x.subject)}</p><pre>${e(x.actual || x.observed)}</pre>
+      <a target="_blank" rel="noreferrer" href="${e(x.ref)}">Primer rule</a> <button type="button" data-rule="${x.i}">Locate in editor</button></details>`).join("")}</details>` : ""}
+  </section>
     ${!b.source ? `<section class="group"><h2>Compatibility with existing scripts</h2><p>No baseline to compare. Save known-good output to check future changes to stdout, stderr, or exit codes.</p>${button("baseline", "Set baseline…")}</section>` :
     `<section class="group"><header><h2>Compatibility with existing scripts</h2><strong class="review-state">${e(status)}</strong></header>
     ${b.source ? `<p>Compared with <strong>${e(b.source)}</strong>.</p>` : ""}<p>${e(b.message)}</p>
@@ -270,18 +417,28 @@ const formats = [["json", "Editable design", "Reopen this revision in another st
   ["svg", "Frame snapshot", "Scalable terminal artwork for the selected frame and stream."], ["png", "PNG snapshot", "Raster artwork using local Chrome or Chromium."],
   ["mp4", "Scenario video", "Only the selected scenario, using each frame’s hold time."], ["html", "Standalone review", "Includes the entire editable source, not just the rendered frames."]];
 function exportTab() {
+  const vm = viewMode();
   return `<div class="stack"><section class="handoff"><div>${glyph("package")}<h2>Implementation handoff</h2>
-    <p>The ZIP, JSON and HTML include hidden layers, baselines and fixture file contents. For a visual-only handoff, export a frame snapshot or scenario video.</p>
+    <p>The ZIP, JSON and HTML include hidden elements, baselines and fixture file contents. For a visual-only handoff, export a frame snapshot or scenario video.</p>
     <button class="primary" data-export="zip">Export ZIP</button></div><div><h2>Issue artifact</h2>
     <p>Preview a copy on an issue. Later saves update the same artifact.</p>${button("issue", "Save to issue…")}</div></section>
-    <section class="group"><h2>Individual files</h2><label>Scenario <select id="export-scenario">${doc().scenarios.map(s => `<option value="${e(s.id)}"${s === scenario() ? " selected" : ""}>${e(s.title)}</option>`).join("")}</select></label><p class="hint">${e(step().title)} · ${e(view().mode)} · revision ${state.revision}</p>
+    <section class="group"><h2>Individual files</h2><label>Scenario <select id="export-scenario">${doc().scenarios.map(s => `<option value="${e(s.id)}"${s === scenario() ? " selected" : ""}>${e(s.title)}</option>`).join("")}</select></label><p class="hint">${e(step().title)} · ${vm.interactive ? "Interactive" : "Non-interactive"} · ${vm.stream === "all" ? "All streams" : vm.stream} · revision ${state.revision}</p>
     ${formats.map(([k, title, detail]) => `<div class="export-row"><div><h3>${title}</h3><p class="hint">${detail}</p></div>
       <button data-export="${k}">Export ${k.toUpperCase()}</button></div>`).join("")}</section></div>`;
 }
 function fieldValues(form) {
-  const values = [...new FormData(form)].filter(([k]) => !k.startsWith("choice-") && !k.startsWith("prop-"));
+  const values = [...new FormData(form)].filter(([k]) => !k.startsWith("choice-") && !k.startsWith("prop-") && !k.startsWith("pre-"));
   const structured = form.querySelector("[data-component]");
   if (structured) values.push(["props", JSON.stringify(readComponent(structured))]);
+  const pre = form.querySelector("[data-preconditions]");
+  if (pre && pre.dataset.override === "true") {
+    try {
+      const parsed = readPreconditions(pre);
+      values.push(["seed", parsed === null ? "" : JSON.stringify(parsed)]);
+    } catch {
+      values.push(["seed", "__invalid__"]);
+    }
+  }
   return values;
 }
 function fieldsStamp(form) { return JSON.stringify(fieldValues(form)); }
@@ -299,26 +456,26 @@ function restorePoint() {
   const active = document.activeElement, area = active.closest("#content,#outline,#palette");
   if (!area || active === area) return;
   if (active.matches("details[data-disclosure] > summary")) return `[data-disclosure="${CSS.escape(active.parentElement.dataset.disclosure)}"] > summary`;
-  const key = ["data-divider", "data-pane-toggle", "data-frame", "data-scenario", "data-kind", "data-element", "data-mode", "data-act", "data-export", "data-eval-one", "data-eval-edit", "data-eval-details", "name", "id"]
+  const key = ["data-divider", "data-pane-toggle", "data-frame", "data-scenario", "data-spec-scenario", "data-open-frame", "data-kind", "data-element", "data-mode", "data-stream", "data-interactive", "data-ack", "data-unack", "data-act", "data-export", "data-eval-one", "data-eval-edit", "data-eval-details", "name", "id"]
     .find(k => active.hasAttribute(k));
   if (key) return `#${area.id} [${key}="${CSS.escape(active.getAttribute(key))}"]`;
-  if (active.matches("#property-form [type=submit]")) return "#properties-title";
+  if (active.matches("#property-form [type=submit]")) return view().tab === "scenarios" ? "#property-form [name=title]" : "#properties-title";
 }
 function railOpen(id) { return view()[id + "Open"] ?? !compactRail.matches; }
 function can(action) {
   if (!state) return false;
-  if (action === "toggle-panels") return view().tab !== "evals";
+  if (action === "toggle-panels") return !["evals", "scenarios"].includes(view().tab);
   if (action.startsWith("panel-")) return true;
   if (action === "tutorial" || action === "reset-panes" || action === "timeline") return true;
   if (action === "save") return dirty;
   if (dirty) return false;
   if (action === "undo" || action === "redo") return Boolean(state.history[action]);
-  const type = view().inspector, el = element(), editing = view().tab === "editor";
+  const type = view().tab === "scenarios" ? "scenario" : view().inspector, el = element(), editing = view().tab === "editor";
   if (["visibility", "rename-layer", "lock"].includes(action)) return editing && type === "element" && el && (action === "lock" || !el.locked);
   if (action === "copy-layer") return editing && type === "element" && Boolean(el);
   if (action === "paste-layer") return editing && Boolean(state.clipboard);
   if (["duplicate", "up", "down", "remove"].includes(action)) {
-    if (!editing || type === "design") return false;
+    if (!editing && view().tab !== "scenarios" || type === "design") return false;
     const { node, list } = layerContext();
     if (action === "duplicate") return true;
     if (node.locked) return false;
@@ -331,7 +488,7 @@ function can(action) {
 function toolChrome() {
   const v = view();
   $("#instruments").innerHTML = instruments.map(([id, name, key, tip]) =>
-    `<button data-instrument="${id}" aria-pressed="${v.tab === "editor" && v.tool === id}" aria-label="${name} tool (${key})" title="${name} (${key}): ${tip}">${glyph(id)}<span>${name}</span></button>`).join("") +
+    `<button type="button" data-instrument="${id}" aria-pressed="${v.tab === "editor" && v.tool === id}" aria-label="${name} tool (${key})" title="${name} (${key}): ${tip}">${glyph(id)}</button>`).join("") +
     `<div class="rail-divider"></div>${iconButton("browse-elements", "layers", "Browse elements")}${iconButton("show-history", "history", "Show edit history")}`;
   const [, name, , tip] = instruments.find(([id]) => id === v.tool);
   $("#options").innerHTML = `<span class="tool-identity">${glyph(v.tool)}<strong>${name}</strong></span><span class="tool-hint">${tip}</span>
@@ -358,22 +515,36 @@ document.addEventListener("pointerover", ev => {
 });
 function framePreview(frame = step()) {
   const box = $(".terminal"); if (!box) return;
-  box.innerHTML = terminalSVG(doc(), scenario(), frame, view().mode, true);
+  box.innerHTML = terminalSVG(doc(), scenario(), frame, viewMode(), true);
   highlightSelection(box);
   applyZoom();
 }
 function previewDraft(form) {
-  if (!form || view().inspector !== "element") return;
-  const f = structuredClone(step()), el = f.elements.find(n => n.id === view().element);
-  if (!el || el.locked) return;
+  if (!form) return;
+  const draftDoc = structuredClone(doc());
+  const draftScenario = draftDoc.scenarios.find(s => s.id === view().scenario);
+  const draftStep = draftScenario?.steps.find(n => n.id === view().step);
   const values = Object.fromEntries(new FormData(form));
-  for (const k of ["tty", "pipe", "stream", "style"]) if (k in values) el[k] = values[k];
-  const component = form.querySelector("[data-component]");
-  if (component) { const result = draftOutput(component); if (!result) return; Object.assign(el, result); }
-  framePreview(f);
-  for (const k of ["stdout", "stderr"]) {
-    const counter = $(`[data-bytes="${k}"]`); if (counter) counter.textContent = count(bytes.encode(output(f, k)).length, "byte");
+  const targetType = view().tab === "scenarios" ? "scenario" : view().inspector;
+  if (targetType === "scenario" && draftScenario) {
+    for (const k of ["title", "mode", "criteria", "task", "effects"]) if (k in values) draftScenario[k] = values[k];
+  } else if (targetType === "step" && draftStep) {
+    if ("title" in values) draftStep.title = values.title;
+    if ("send" in values) draftStep.send = values.send === "" && !values.enter ? null : values.send;
+    if ("exit" in values) draftStep.exit = values.exit === "" ? null : Number(values.exit);
+  } else if (targetType === "element" && draftStep) {
+    const el = draftStep.elements.find(n => n.id === view().element);
+    if (!el || el.locked) return;
+    for (const k of ["tty", "pipe", "stream", "style", "flag", "name"]) if (k in values) el[k] = values[k];
+    const component = form.querySelector("[data-component]");
+    if (component) { const result = draftOutput(component); if (!result) return; Object.assign(el, result); }
+    framePreview(draftStep);
+    const vm = viewMode();
+    for (const k of ["stdout", "stderr"]) {
+      const counter = $(`[data-bytes="${k}"]`); if (counter) counter.textContent = count(bytes.encode(output(draftStep, k, vm.interactive)).length, "byte");
+    }
   }
+  updateReviewIndicator(draftDoc);
 }
 function render() {
   const restore = restorePoint();
@@ -390,9 +561,10 @@ function render() {
   $("#outline").innerHTML = outline();
   if (view().filter !== undefined) $("#filter").value = view().filter;
   for (const id of ["board", "toolbox"]) $("#" + id).open = railOpen(id);
-  drawPalette(); toolChrome();
+  drawPalette(); toolChrome(); updateReviewIndicator();
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-current", String(b.dataset.tab === view().tab)));
   $("#content").innerHTML = view().tab === "editor" ? `<div class="editor">${stage()}<div data-divider="dock"></div>${dock()}</div>`
+    : view().tab === "scenarios" ? scenariosTab()
     : view().tab === "review" ? reviewTab() : view().tab === "evals" ? evalScreen(state, suites, trials, evalSetup) : exportTab();
   for (const id of expanded) { const item = $(`[data-disclosure="${CSS.escape(id)}"]`); if (item) item.open = true; }
   if (draftLimit !== undefined && $("#eval-concurrency")) $("#eval-concurrency").value = draftLimit;
@@ -426,13 +598,20 @@ function render() {
   }), holdMs(step()));
 }
 let updateRunLog;
-function formDialog(title, body, submit, callback) {
+function formDialog(title, body, submit, callback, infoOnly = false) {
   updateRunLog = undefined;
-  $("#dialog").classList.remove("run-log-dialog");
+  $("#dialog").classList.remove("run-log-dialog", "info-dialog");
+  if (infoOnly) $("#dialog").classList.add("info-dialog");
   $("#dialog .dialog-head button").setAttribute("aria-label","Close dialog");
   $("#dialog-title").textContent = title; $("#dialog-body").innerHTML = `<div class="fields">${body}</div>`;
   $("#dialog-error").hidden = true; $("#dialog-submit").textContent = submit; onDialogSubmit = callback;
   if (!$("#dialog").open) $("#dialog").showModal();
+}
+function openEvalHistory() {
+  formDialog("Run history", evalHistoryBody(suites ?? [], trials ?? []), "Close", () => {}, true);
+}
+function openEvalSettings() {
+  formDialog("Eval settings", evalSettingsBody(state, evalSetup), "Done", () => {}, true);
 }
 async function openRunDetails(id, options) {
   formDialog("Run details", '<div id="run-log-view"></div>', "Close details", () => {});
@@ -488,6 +667,7 @@ async function runScope(id) {
     if (model) await enableModel(fields, confirmation.access);
     await rpc("run_eval_suite", { ...input, ...(model ? { model: fields.model } : {}), expectedMaxConcurrency: plan.maxConcurrency,
       allowDownloads: downloads, approved: true });
+    if (view().tab !== "evals") await rpc("navigate", { tab: "evals", playing: false });
     notice(""); await refresh();
   };
   if (!model && !downloads) return start({});
@@ -502,6 +682,7 @@ async function trialSettings(kind) {
   const { access } = evalSetup, live = kind === "live", name = live ? "live" : "model";
   if (live && access.live) {
     await post("trial-access", { kind, enabled: false }); await refresh();
+    if (dialog.open && dialog.classList.contains("info-dialog")) openEvalSettings();
     notice(`Disabled ${name} trials for this canvas. A running trial can still finish and clean up.`); return;
   }
   formDialog(live ? "Authorize live sandbox" : "Model account", `<p>Access is held in memory for this panel. Saving an account does not start a trial.</p>` + accountFields() +
@@ -557,7 +738,7 @@ $("#dialog-form").addEventListener("submit", async event => {
   }
 });
 function layerContext() {
-  const type = view().inspector, s = scenario(), f = step();
+  const type = view().tab === "scenarios" ? "scenario" : view().inspector, s = scenario(), f = step();
   return type === "scenario" ? { type, node: s, list: doc().scenarios, parent: state.id }
     : type === "step" ? { type, node: f, list: s.steps, parent: s.id }
       : { type, node: element(), list: f.elements, parent: f.id };
@@ -580,9 +761,9 @@ function showType(focus = true) {
   const el = element(), surface = $("#type-surface");
   if (!el || !surface || !$("#property-form") || el.locked) return;
   if ($("#property-form [data-component]")) { if (focus) $("[data-component] input, [data-component] select")?.focus(); return; }
-  const channel = view().mode === "tty" ? "tty" : "pipe";
+  const channel = viewMode().interactive ? "tty" : "pipe";
   typeEditing = true; surface.hidden = false;
-  $("#type-channel").textContent = `${layerName(el)} · ${channel === "tty" ? "terminal text" : "piped text"}`;
+  $("#type-channel").textContent = `${layerName(el)} · ${channel === "tty" ? "interactive terminal text" : "non-interactive output text"}`;
   const textarea = $("#artboard-text");
   textarea.value = $(`#property-form [name="${channel}"]`).value;
   if (focus) { textarea.focus(); textarea.select(); }
@@ -591,7 +772,7 @@ async function editOnArtboard(id) {
   ensureSaved();
   if (!id) { await addKind("text", step().id, undefined, scenario().id, false); }
   else {
-    if (step().elements.find(el => el.id === id)?.locked) throw new Error("Unlock the layer to edit its text.");
+    if (step().elements.find(el => el.id === id)?.locked) throw new Error("Unlock the element to edit its text.");
     await go({ tab: "editor", element: id, inspector: "element", dock: "properties", ...revealPane("inspector"), tool: "type", playing: false });
   }
   showType();
@@ -602,7 +783,12 @@ async function commitProperties() {
   const values = Object.fromEntries(Object.entries(raw).filter(([k, v]) => before[k] !== v));
   if ("props" in values) values.props = JSON.parse(values.props);
   if ("issues" in values || ["issue-list","issue-count"].includes(values.behavior)) values.issues = JSON.parse(raw.issues || "[]");
-  for(const name of ["behaviorModel","seed","outcome"])if(name in values)values[name]=values[name].trim()?JSON.parse(values[name]):null;
+  for (const name of ["behaviorModel", "seed", "outcome"]) {
+    if (name in values) {
+      if (values[name] === "__invalid__") throw new Error("Invalid JSON in preconditions advanced fields.");
+      values[name] = values[name].trim() ? JSON.parse(values[name]) : null;
+    }
+  }
   if ("width" in values) values.width = Number(values.width);
   if ("exit" in values) values.exit = values.exit === "" ? null : Number(values.exit);
   if ("hold" in values) { values.holdMs = Number(values.hold) * 1000; delete values.hold; }
@@ -610,7 +796,7 @@ async function commitProperties() {
   if (before.noRequests !== raw.noRequests) values.noRequests = Object.hasOwn(raw,"noRequests");
   if ("send" in raw && ("send" in values || before.enter !== raw.enter)) values.send = raw.send === "" && !raw.enter ? null : raw.send;
   delete values.enter;
-  const type = view().inspector;
+  const type = view().tab === "scenarios" ? "scenario" : view().inspector;
   const context = type === "design" ? {} : { parent: layerContext().parent, target: layerContext().node.id };
   await layer("update", type, { ...context, values });
   if (!dirty && $("#save-state")) { notice(""); $("#save-state").textContent = "Saved locally"; }
@@ -680,30 +866,32 @@ async function act(name) {
   }
   if (name === "shortcuts") return formDialog("Keyboard shortcuts", "<p>Use V for Move, T for Type, H for Hand, or Z for Zoom. Hold Space to pan. After clicking the artboard, press Tab to hide or restore panels. Use + or - to zoom, [ or ] to reorder a selection, and Delete to remove it.</p><p>Command or Ctrl: S saves, Z undoes, Shift+Z redoes, D duplicates, 0 fits, and 1 returns to actual size. Text fields keep native editing shortcuts.</p>", "Done", () => {});
   if (name === "new") return formDialog("New feature design", field("title", "Design name", "", { attrs: "required autofocus" }) +
-    field("template", "Starting point", "blank", { choices: [["blank", "Blank design"], ["handoff","New command family with shared state"], ["issue-list", "Captured issue list"], ["pr-create", "Interactive draft pull request"], ["issue-count","Proposed issue count command"]] }), "Create design",
+    field("template", "Starting point", "blank", { choices: [["blank", "Blank design"], ["issues", "GitHub issues workflow"], ["handoff", "New command family with shared state"], ["pr-create", "Interactive draft pull request"], ["issue-count", "Proposed issue count command"]] }), "Create design",
     async a => { await rpc("new_design", a); await refresh(); });
   if (name === "import") return formDialog("Import a design", field("format", "Source format", "auto", { choices: [
-    ["auto", "Detect format"], ["gherkin", "Gherkin: add scenarios"], ["json", "Editable JSON"], ["zip", "Handoff ZIP"], ["html", "Issue artifact HTML"]] }) +
-    '<label>Local file<input type="file" name="file" accept=".zip,.html,.json,.md,.feature,.txt"></label>' +
+    ["auto", "Detect format"], ["json", "Editable JSON"], ["zip", "Handoff ZIP"], ["html", "Issue artifact HTML"]] }) +
+    '<label>Local file<input type="file" name="file" accept=".zip,.html,.json"></label>' +
     field("source", "Or paste the source", "", { rows: 6, code: true }) +
+    '<p class="small">To turn a feature idea or Gherkin issue into a Primer-grounded design, ask Copilot to author it directly in CLI Design Studio.</p>' +
     '<label class="check"><input type="checkbox" name="copy"> Import a saved design as a separate copy</label>', "Import", async a => {
       const file = a.file?.size ? a.file : null, asCopy = Boolean(a.copy);
       if (file && file.size > 16 * 1024 * 1024) throw new Error("Choose a source file no larger than 16 MiB.");
       const zip = a.format === "zip" || a.format === "auto" && /\.zip$/i.test(file?.name ?? "");
       const source = file ? zip ? await fileBase64(file) : await file.text() : a.source;
       const format = a.format !== "auto" ? a.format : zip ? "zip" : source.trimStart().startsWith("{") ? "json"
-        : source.includes('<pre id="cli-design-source">') ? "html" : "gherkin";
-      if (format === "gherkin") await change("import_gherkin", { source }, r => ({ tab: "editor", scenario: r.added, inspector: "scenario", dock: "properties" }));
-      else { if (format === "json") await rpc("import_design", { record: JSON.parse(source), asCopy });
-        else await rpc("import_handoff", { format, source, asCopy }); await refresh(); }
+        : source.includes('<pre id="cli-design-source">') ? "html" : "";
+      if (!format) throw new Error("Unsupported import format. Choose a Studio JSON, handoff ZIP, or issue HTML file.");
+      if (format === "json") await rpc("import_design", { record: JSON.parse(source), asCopy });
+      else await rpc("import_handoff", { format, source, asCopy });
+      await refresh();
     });
   if (name === "custom") {
     const custom = doc().custom;
     formDialog("Custom palette", field("kind", "Template", "", { choices: [["", "New custom element"], ...custom.map(c => [c.kind, c.label])] }) +
-      field("label", "Element name", "", { attrs: "required" }) + field("tty", "Default terminal text", "", { rows: 3, code: true }) +
+      field("label", "Element name", "", { attrs: "required" }) + field("tty", "Default interactive text", "", { rows: 3, code: true }) +
       field("style", "Terminal style", "auto", { choices: opts(...terminalStyles) }) +
-      field("pipe", "Default piped text", "", { rows: 2, code: true }) + field("stream", "Stream", "stdout", { choices: opts("stdout", "stderr") }) +
-      '<p>Templates affect newly inserted elements, not existing layers.</p>', "Save template", async ({ kind, ...values }) =>
+      field("pipe", "Default non-interactive text", "", { rows: 2, code: true }) + field("stream", "Stream", "stdout", { choices: opts("stdout", "stderr") }) +
+      '<p>Templates affect newly inserted elements, not existing ones.</p>', "Save template", async ({ kind, ...values }) =>
       layer(kind ? "update" : "insert", "custom", { ...(kind ? { target: kind } : {}), values }));
     dialog.querySelector('[name="kind"]').onchange = ev => {
       const t = custom.find(c => c.kind === ev.target.value);
@@ -712,13 +900,15 @@ async function act(name) {
   }
   if (name === "scenario-add" || name === "frame-add") {
     const isScenario = name === "scenario-add";
+    const stayScenarios = isScenario && view().tab === "scenarios";
     return formDialog(isScenario ? "Add scenario" : "Add frame", field("title", "Name", "", { attrs: "required" }), "Add", async values =>
       layer("insert", isScenario ? "scenario" : "step", { parent: scenario().id, values },
-        r => isScenario ? { tab: "editor", scenario: r.added, inspector: "scenario" } : { tab: "editor", step: r.added, inspector: "step" }));
+        r => isScenario ? { tab: stayScenarios ? "scenarios" : "editor", scenario: r.added, inspector: "scenario" } : { tab: "editor", step: r.added, inspector: "step" }));
   }
   if (name === "up" || name === "down" || name === "remove") {
     const { type, node, list, parent } = layerContext();
-    if (name === "remove") return formDialog("Remove layer", `<p>Remove ${e(node.title || template(node.kind).label)} from this revision?</p>`,
+    const noun = type === "step" ? "frame" : type;
+    if (name === "remove") return formDialog(`Remove ${noun}`, `<p>Remove ${e(node.title || template(node.kind).label)} from this revision?</p>`,
       "Remove", () => layer("remove", type, { target: node.id, parent }));
     return layer("move", type, { target: node.id, parent, index: list.indexOf(node) + (name === "up" ? -1 : 1) });
   }
@@ -729,14 +919,38 @@ async function act(name) {
     `<p>Use a known-good design or replace these proposed values with observed piped output. Preserve tabs, trailing newlines, streams and exit codes.</p>` +
     field("frames", "Script-facing frames (JSON)", JSON.stringify(report.contracts, null, 2), { rows: 8, code: true }), "Record baseline",
   a => change("set_baseline", { source: a.source, frames: JSON.parse(a.frames) }));
-  if (name === "edit-task") { await go({ inspector: "scenario", tab: "editor", dock: "properties", ...revealPane("inspector") }); $("#property-form [name=task]").focus(); return; }
+  if (name === "edit-task" || name === "edit-preconditions" || name === "open-scenario-spec") {
+    await go({ inspector: "scenario", tab: "scenarios", playing: false });
+    if (name === "edit-task") $("#property-form [name=task]")?.focus();
+    else if (name === "edit-preconditions") $("[data-preconditions]")?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (name === "open-visual") return go({ tab: "editor", playing: false });
+  if (name === "eval-history") return openEvalHistory();
+  if (name === "eval-settings") return openEvalSettings();
+  if (name === "save-concurrency") {
+    const input = $("#eval-concurrency");
+    if (!input || !input.reportValidity()) return;
+    const value = input.valueAsNumber;
+    await rpc("set_eval_concurrency", { maxConcurrency: value });
+    input.defaultValue = String(value);
+    await refresh();
+    if (dialog.open) openEvalSettings();
+    notice(`Max eval concurrency saved: ${value}. Applies to the next run.`);
+    return;
+  }
   if (name === "eval-all") return runScope();
   if (name === "check-fixture") {
     const result = await rpc("check_eval_fixture", { ...version(), scenario: scenario().id });
     return formDialog(result.status === "ready" ? "Fixture ready" : "Needs fixture", `<p>${e(result.message)}</p><pre>${e(JSON.stringify(result.probes, null, 2))}</pre>`, "Done", () => {});
   }
   if (name === "model-account" || name === "access-live") return trialSettings(name === "access-live" ? "live" : "model");
-  if (name === "model-off") { await post("trial-access", { kind: "model", enabled: false }); await refresh(); return; }
+  if (name === "model-off") {
+    await post("trial-access", { kind: "model", enabled: false });
+    await refresh();
+    if (dialog.open) openEvalSettings();
+    return;
+  }
   if (name === "mock-fixture") {
     const s = scenario(), f = step(), loaded = await rpc("get_mock_fixture", { scenario: s.id, frame: f.id });
     return formDialog("Synthetic API fixture", `<p>${loaded.source === "saved" ? "Saved scenario fixture." : "Starter fixture for this command."} Specify synthetic replies by GraphQL operation or HTTP method and path. Optional <code>expectRequests</code> entries assert an operation and variables for each frame. These facts are hidden from the agent. Saved fixtures are included in exports.</p>` +
@@ -780,19 +994,44 @@ document.addEventListener("click", event => {
     const x = b.dataset;
     if (b.matches("[data-choice-add],[data-choice-remove]")) return editChoices(b);
     if (b.hasAttribute("data-grid")) return editTable(b);
+    if (b.hasAttribute("data-pre-act")) return editPreconditions(b);
     if (x.act) return act(x.act);
     ensureSaved();
     if (x.evalOne) return runScope(x.evalOne);
     if (x.evalStop) { await rpc("stop_eval_suite", { run: x.evalStop }); await refresh(); notice("Stopped queued trials. Active trials can finish."); return; }
-    if (x.evalEdit) return go({ scenario: x.evalEdit, tab: "editor", inspector: "scenario", dock: "properties", ...revealPane("inspector") });
+    if (x.evalEdit) return go({ scenario: x.evalEdit, tab: "scenarios", inspector: "scenario", playing: false });
     if (x.evalDetails) return openRunDetails(x.evalDetails);
     if (x.instrument) await go({ tab: "editor", tool: x.instrument, playing: false });
     else if (x.eye || x.lock) await toggleLayer(x.eye || x.lock, x.eye ? "hidden" : "locked");
     else if (x.restore) await change("restore_revision", { previous: Number(x.restore) });
-    else if (x.rule !== undefined || x.change !== undefined) {
-      const target = x.rule !== undefined ? report.primer.checks[Number(x.rule)].target : report.breakage.changes[Number(x.change)].target;
-      await go({ ...target, dock: "properties", ...revealPane("inspector"), tab: "editor", playing: false });
+    else if (x.ack !== undefined) {
+      const checkItem = (report?.primer ?? grade(doc())).checks[Number(x.ack)];
+      if (!checkItem) return;
+      return formDialog("Acknowledge finding",
+        `<p><strong>${e(checkItem.message)}</strong></p><p class="small">${e(checkItem.where)}</p>` +
+        field("status", "Disposition", "deviation", { choices: [
+          ["deviation", "Intentional Primer deviation"],
+          ["false-positive", "Grading rule is wrong / false positive"],
+          ["acknowledged", "Reviewed and accepted"],
+        ] }) +
+        field("note", "Reason or discussion note (optional)", "", { rows: 3 }) +
+        '<p class="small">If this output changes later, the finding automatically reopens for review.</p>',
+        "Acknowledge", a => change("acknowledge_review", {
+          findingId: checkItem.id, fingerprint: checkItem.fingerprint, status: a.status, note: a.note ?? "",
+        }));
+    } else if (x.unack !== undefined) {
+      const checkItem = (report?.primer ?? grade(doc())).checks[Number(x.unack)];
+      if (!checkItem) return;
+      return change("acknowledge_review", { findingId: checkItem.id, clear: true });
+    } else if (x.rule !== undefined || x.change !== undefined) {
+      const target = x.rule !== undefined ? (report?.primer ?? grade(doc())).checks[Number(x.rule)].target : (report?.breakage ?? breakage(doc())).changes[Number(x.change)].target;
+      const destTab = target.inspector === "scenario" ? "scenarios" : "editor";
+      await go({ ...target, ...(destTab === "editor" ? { dock: "properties", ...revealPane("inspector") } : {}), tab: destTab, playing: false });
     } else if (x.tab) await go({ tab: x.tab, playing: false });
+    else if (x.specScenario) await go({ tab: "scenarios", scenario: x.specScenario, inspector: "scenario", playing: false });
+    else if (x.openFrame) await go({ tab: "editor", step: x.openFrame, inspector: "step", playing: false });
+    else if (x.stream) await go({ stream: x.stream });
+    else if (x.interactive !== undefined) await go({ interactive: x.interactive === "true" });
     else if (x.mode) await go({ mode: x.mode });
     else if (x.scenario) await go({ tab: "editor", scenario: x.scenario, inspector: "scenario", playing: false });
     else if (x.frame) await go({ tab: "editor", scenario: x.owner, step: x.frame, inspector: "step", playing: false });
@@ -801,7 +1040,8 @@ document.addEventListener("click", event => {
     else if (x.export) {
       const label = b.textContent; b.disabled = true; b.textContent = "Exporting…";
       try {
-        const r = await rpc("export_design", { ...version(), format: x.export });
+        const vm = viewMode();
+        const r = await rpc("export_design", { ...version(), format: x.export, ...(["svg", "png"].includes(x.export) ? vm : {}) });
         const a = document.createElement("a"); a.href = r.download; a.download = ""; a.click();
         if (state.tutorial.status === "active") await refresh(); else notice(`Exported to ${r.path}`);
       } finally { b.disabled = false; b.textContent = label; }
@@ -811,13 +1051,18 @@ document.addEventListener("click", event => {
 document.addEventListener("input", ev => {
   if (ev.target.id === "filter") { drawPalette(); chromeView({ filter: ev.target.value }); }
   if (ev.target.id === "artboard-text") {
-    const channel = view().mode === "tty" ? "tty" : "pipe", input = $(`#property-form [name="${channel}"]`);
+    const channel = viewMode().interactive ? "tty" : "pipe", input = $(`#property-form [name="${channel}"]`);
     input.value = ev.target.value; input.dispatchEvent(new Event("input", { bubbles: true })); return;
+  }
+  const preBox = ev.target.closest?.("[data-preconditions]");
+  if (preBox && ev.target !== preBox) {
+    preBox.dataset.override = "true";
+    delete preBox.dataset.cleared;
   }
   const form = ev.target.closest("#property-form");
   if (form) {
     editCount++; propertyState(form); previewDraft(form);
-    if (typeEditing && ev.target.name === (view().mode === "tty" ? "tty" : "pipe")) $("#artboard-text").value = ev.target.value;
+    if (typeEditing && ev.target.name === (viewMode().interactive ? "tty" : "pipe")) $("#artboard-text").value = ev.target.value;
   }
 });
 document.addEventListener("change", ev => {
@@ -828,8 +1073,9 @@ document.addEventListener("change", ev => {
     if (dirty) { x.value = x.id === "library" ? state.id : x.id === "inspect" ? view().inspector : x.id === "scale" ? view().zoom : scenario().id; ensureSaved(); }
     if (x.id === "library") { await rpc("open_design", { id: x.value }); await refresh(); }
     else if (x.id === "scale") await go({ zoom: x.value, tab: "editor" });
-    else if (x.id === "mock-frame") await go({ step: x.value });
-    else await go(x.id === "inspect" ? { inspector: x.value } : { scenario: x.value });
+    else if (x.id === "mock-frame") { await go({ step: x.value }); if (dialog.open && dialog.classList.contains("info-dialog")) openEvalSettings(); }
+    else if (x.id === "eval-scenario") { await go({ scenario: x.value }); if (dialog.open && dialog.classList.contains("info-dialog")) openEvalSettings(); }
+    else await go({ inspector: x.value });
   });
 });
 document.addEventListener("submit", ev => {
@@ -852,7 +1098,7 @@ function menuAction(cmd) {
   if (cmd === "toggle-panels") return changePanes(panelGroup(view()).patch);
   if (cmd.startsWith("panel-")) {
     const id = cmd.slice(6);
-    if (view().tab === "evals" || !document.getElementById(panels[id].node))
+    if (["evals", "scenarios"].includes(view().tab) || !document.getElementById(panels[id].node))
       return guarded(() => go({ tab: "editor", ...togglePane(view(), id, false) }));
     return changePanes(togglePane(view(), id));
   }
@@ -1010,7 +1256,7 @@ const gestures = installDrag({
       if (dest.frame === current.id) planned.splice(dest.boundary, 0, display);
       if (orig) planned.splice(planned.indexOf(orig), 1);
       if (terminal) {
-        terminal.innerHTML = terminalSVG(doc(), scenario(), { ...current, elements: planned }, view().mode, true);
+        terminal.innerHTML = terminalSVG(doc(), scenario(), { ...current, elements: planned }, viewMode(), true);
         for (const n of terminal.querySelectorAll(`[data-hit="${display.id}"],[data-zone="${display.id}"]`)) n.dataset.ghost = "";
       }
       const origRow = orig && layers?.querySelector(`[data-element="${CSS.escape(orig.id)}"]`)?.closest(".layer-entry");

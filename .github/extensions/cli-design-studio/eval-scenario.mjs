@@ -42,16 +42,49 @@ async function recordedStimulus(dir) {
   check(records.length<=1,"More than one trial was found in the saved result.");
   return records[0]?.trajectory?.stimulus;
 }
-async function authoredScenario(run, revision, readRevision, fixture) {
-  if (!readRevision || !revision || (!run.scenarioId && !fixture)) return;
+async function authoredContext(run, revision, readRevision, fixture) {
+  if (!readRevision || !revision || (!run.scenarioId && !fixture)) return {};
   let record;
-  try { record=await readRevision(revision); }
-  catch (err) { if(err.status===404 || err.code==="ENOENT")return; throw err; }
+  try { record = await readRevision(revision); }
+  catch (err) { if (err.status === 404 || err.code === "ENOENT") return {}; throw err; }
   // Older runs did not record the scenario ID. Only enrich an unambiguous
   // match from the contract revision, never the active design or candidate surface.
-  const matches=record.design.scenarios.filter(s=>run.scenarioId ? s.id===run.scenarioId :
-    s.title===run.scenario && blindTask(s)===fixture.prompt && isDeepStrictEqual([s.criteria,s.effects].filter(Boolean),fixture.rubric));
-  if(matches.length===1)return matches[0];
+  const matches = record.design.scenarios.filter(s => run.scenarioId ? s.id === run.scenarioId :
+    s.title === run.scenario && blindTask(s) === fixture.prompt && isDeepStrictEqual([s.criteria, s.effects].filter(Boolean), fixture.rubric));
+  if (matches.length === 1) return { scenario: matches[0], design: record.design };
+  return {};
+}
+function summarizePreconditions(fixture, authored, authoredDesign) {
+  const seed = fixture?.behaviorModel?.seed ?? authored?.seed ?? authoredDesign?.behaviorModel?.seed;
+  const repo = fixture?.fixture?.repository;
+  const colorLabels = Boolean(fixture?.fixture?.colorLabels);
+  if (!seed && !repo) return null;
+  const files = Object.entries(seed?.files ?? {}).map(([path, content]) => ({
+    path,
+    content,
+    tracked: seed?.trackedFiles ? seed.trackedFiles.includes(path) : true,
+  }));
+  const records = {};
+  for (const [resource, rows] of Object.entries(seed?.records ?? {})) {
+    if (Array.isArray(rows) && rows.length) records[resource] = rows;
+  }
+  const hasRecords = Object.keys(records).length > 0;
+  const branches = Array.isArray(seed?.branches) && seed.branches.length ? seed.branches : [];
+  const permission = seed?.permission ?? null;
+  const assets = seed?.assets && Object.keys(seed.assets).length ? seed.assets : null;
+  const assetErrors = seed?.assetErrors && Object.keys(seed.assetErrors).length ? seed.assetErrors : null;
+  const issueFields = Array.isArray(seed?.issueFields) && seed.issueFields.length ? seed.issueFields : null;
+  return {
+    ...(repo ? { repository: repo } : {}),
+    ...(colorLabels ? { colorLabels: true } : {}),
+    files,
+    ...(hasRecords ? { records } : {}),
+    ...(branches.length ? { branches } : {}),
+    ...(permission ? { permission } : {}),
+    ...(assets ? { assets } : {}),
+    ...(assetErrors ? { assetErrors } : {}),
+    ...(issueFields ? { issueFields } : {}),
+  };
 }
 function goal(step, backend, group) {
   check(Array.isArray(step?.route) && step.route.length && step.route.every(w=>typeof w==="string") && Number.isInteger(step.exit),
@@ -79,7 +112,7 @@ export async function savedScenario(dir, run, readRevision, secrets = []) {
   const outcome=run.evidence?.snapshot?.outcome ?? fixture?.outcome;
   if(outcome)validateOutcome(outcome);
   const revision=(fixture || run.evidence?.suite==="feature" || run.scenarioId) ? run.contractRevision ?? null : null;
-  const authored=await authoredScenario(run,revision,readRevision,fixture);
+  const { scenario: authored, design: authoredDesign } = await authoredContext(run,revision,readRevision,fixture);
   let groups;
   if(authored && steps?.length) {
     const ops=operationFrames(authored);
@@ -89,11 +122,13 @@ export async function savedScenario(dir, run, readRevision, secrets = []) {
   check(Array.isArray(rubric) && rubric.every(r=>typeof r==="string"),"Invalid saved grading criteria.");
   const labeled=authored && isDeepStrictEqual(rubric,[authored.criteria,authored.effects].filter(Boolean));
   const prompt=typeof stimulus?.prompt==="string" ? stimulus.prompt : null;
+  const preconditions = summarizePreconditions(fixture, authored, authoredDesign);
   const result={revision, source:fixture?"fixture":stimulus?"trajectory":steps?.length?"evidence":null,
     pending:!stimulus && !steps?.length && run.status==="running", prompt,
     criteria:labeled ? [authored.criteria].filter(Boolean) : rubric,
     effects:labeled && authored.effects ? authored.effects : null,
     tty:typeof fixture?.tty==="boolean" ? fixture.tty : null,
+    ...(preconditions && { preconditions }),
     ...(outcome && {outcome}),steps:(steps ?? []).map((s,i)=>goal(s,run.backend,groups?.[i]))};
   // The feature definition also contains API replies and the complete design
   // surface. Neither belongs in a view of one scenario's grading contract.

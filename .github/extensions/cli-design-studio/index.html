@@ -22,7 +22,7 @@
   <div id="options" class="options" aria-label="Tool options"></div>
   <div class="workspace">
     <aside class="tool-dock" id="tool-dock" aria-label="Editing tools">
-      <button type="button" class="pane-toggle tool-toggle" data-pane-toggle="toolsOpen" aria-controls="instruments">Tools</button>
+      <button type="button" class="pane-toggle tool-toggle" data-pane-toggle="toolsOpen" aria-controls="instruments" aria-label="Collapse tools" title="Collapse tools"></button>
       <div class="instruments" id="instruments"></div>
       <button type="button" class="pane-close" data-pane-close="tools" aria-label="Hide Tools" title="Hide Tools (reopen from Window)">×</button>
     </aside>
@@ -41,7 +41,7 @@
     <main>
       <div class="document-head"><div class="document-tab"><h1 id="title">Design studio</h1><p class="context" id="design-scope"></p></div>
         <nav aria-label="Design views" id="tabs">
-          <button data-tab="editor">Editor</button><button data-tab="review">Review</button>
+          <button data-tab="scenarios">Scenarios</button><button data-tab="editor">Visual</button><button data-tab="review">Review<span class="tab-dot" id="review-dot" hidden aria-label="Unacknowledged review issues"></span></button>
           <button data-tab="evals">Evals</button><button data-tab="exports">Export</button>
         </nav>
         <button id="revision" title="Local revision history" data-act="show-history">History</button></div>

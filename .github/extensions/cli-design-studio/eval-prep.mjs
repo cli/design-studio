@@ -57,7 +57,8 @@ export async function prepareCandidate(downloads) {
   await mkdir(join(checkout, "bin"), { recursive: true });
   await buildCLI("implementation", downloads);
 }
-const buildCLI = (target, downloads) => prepareTool(process.execPath, [
+export const nodeBinary = (execPath = process.execPath) => /(?:^|[\\/])node(?:\.exe)?$/i.test(execPath) ? execPath : "node";
+const buildCLI = (target, downloads) => prepareTool(nodeBinary(), [
   join(checkout,"script/build-cli.mjs"), "--target", target, ...(downloads ? ["--allow-downloads"] : []),
 ], {cwd:checkout});
 async function npmRegistry() {

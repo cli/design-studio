@@ -52,20 +52,23 @@ async function drag(page, from, to, { after = false, cancel = false, revision, s
   await page.mouse.up();
   if (revision) await page.waitForFunction(n => document.querySelector("#revision").textContent === `Revision ${n}`, revision);
 }
-for (const engine of [webkit, chromium]) test(`${engine.name()}: real pointer placement, order, cancellation and captured ANSI`, async t => {
+for (const engine of [webkit, chromium]) test(`${engine.name()}: real pointer placement, order, cancellation and Primer ANSI`, async t => {
   const { page, read } = await setup(t, engine, { width: 1440, height: 1100 });
-  // Include a captured 4-bit state, 8-bit timestamp, RGB labels and header attributes.
+  // Switch to scenario 3 (List open issues) to verify Primer table colors.
+  await page.locator("[data-scenario]").last().click();
+  await page.locator(".terminal tspan").filter({ hasText: "#142" }).waitFor();
   const ink = await page.locator(".terminal tspan").evaluateAll(nodes => nodes.map(n => ({
     text: n.textContent.replaceAll("\u00a0", " ").trim(), fill: getComputedStyle(n).fill,
     line: getComputedStyle(n).textDecorationLine, opacity: getComputedStyle(n).opacity,
   })));
   const find = text => ink.find(x => x.text === text);
+  assert.equal(find("bug").fill, "rgb(215, 58, 74)");
   assert.equal(find("enhancement").fill, "rgb(162, 238, 239)");
   assert.equal(find("documentation").fill, "rgb(0, 117, 202)");
-  assert.equal(find("about 1 day ago").fill, "rgb(108, 108, 108)");
-  assert.equal(find("#12").fill, "rgb(13, 188, 121)");
+  assert.equal(find("about 2 hours ago").fill, "rgb(108, 108, 108)");
+  assert.equal(find("#142").fill, "rgb(13, 188, 121)");
   assert.equal(find("TITLE").line, "underline"); assert.ok(Number(find("TITLE").opacity) < 1);
-  const get = () => read().then(r => r.design.scenarios[0].steps[0].elements.map(x => x.kind));
+  const get = () => read().then(r => r.design.scenarios[2].steps[0].elements.map(x => x.kind));
   const template = page.locator('[data-kind="state"] .grip');
   await drag(page, template, page.locator(".layer").nth(1), { revision: 2 });
   assert.deepEqual(await get(), ["header", "state", "table"]);
@@ -73,10 +76,10 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: real pointer pl
   assert.deepEqual(await get(), ["header", "table", "state"]);
   await drag(page, template, page.locator(".append-slot"), { cancel: true });
   assert.equal((await read()).revision, 3);
-  await drag(page, page.locator(".layer .grip").last(), page.locator("[data-scenario]").last(), { revision: 4 });
+  await drag(page, page.locator(".layer .grip").last(), page.locator("[data-scenario]").first(), { revision: 4 });
   assert.deepEqual(await get(), ["header", "table"]);
   const record = await read();
-  assert.deepEqual(record.design.scenarios.at(-1).steps[0].elements.map(x => x.kind), ["empty", "state"]);
+  assert.deepEqual(record.design.scenarios[0].steps[0].elements.map(x => x.kind), ["header", "text", "state"]);
   await page.reload(); await page.locator(".layer").first().waitFor();
   assert.equal((await read()).revision, 4);
 });
@@ -166,20 +169,22 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: resize and fold
   const bounds = selector => page.locator(selector).boundingBox();
   const formTitle = page.getByLabel("Frame name");
   await formTitle.fill("Not saved to the design");
-  for (const [divider, pane, key, axis, sign] of [
-    ["tools", "#tool-dock", "toolsWidth", "x", 1], ["rail", ".rail", "railWidth", "x", 1],
-    ["board", "#board", "boardHeight", "y", 1], ["dock", ".right-dock", "dockWidth", "x", -1],
-    ["layers", "#layers-pane", "layersHeight", "y", 1], ["timeline", ".sequence", "timelineHeight", "y", -1],
+  assert.equal(await page.locator("[data-divider=tools]").isVisible(), false, "tools dock has fixed width and is not resizable");
+  assert.equal(Math.round((await bounds("#tool-dock")).width), 42);
+  for (const [divider, pane, key, axis, sign, deltaPx] of [
+    ["rail", ".rail", "railWidth", "x", 1, 24],
+    ["board", "#board", "boardHeight", "y", 1, 24], ["dock", ".right-dock", "dockWidth", "x", -1, 24],
+    ["layers", "#layers-pane", "layersHeight", "y", 1, 24], ["timeline", ".sequence", "timelineHeight", "y", -1, 24],
   ]) {
     const handle = page.locator(`[data-divider=${divider}]`), size = axis === "x" ? "width" : "height";
-    const before = (await bounds(pane))[size], a = await point(handle), delta = 24 * sign;
+    const before = (await bounds(pane))[size], a = await point(handle), delta = deltaPx * sign;
     await page.mouse.move(a.x, a.y); await page.mouse.down();
     await page.mouse.move(a.x + (axis === "x" ? delta : 0), a.y + (axis === "y" ? delta : 0), { steps: 4 });
-    assert.ok(Math.abs((await bounds(pane))[size] - before - 24) <= 1, `${divider} must resize during the drag`);
+    assert.ok(Math.abs((await bounds(pane))[size] - before - deltaPx) <= 1, `${divider} must resize during the drag`);
     assert.equal((await read()).view[key], undefined, "a preview must not save a preference");
     const saved = paneSaved(page, key); await page.mouse.up(); await saved;
     prefs[key] = (await read()).view[key];
-    assert.ok(Math.abs(prefs[key] - before - 24) <= 1);
+    assert.ok(Math.abs(prefs[key] - before - deltaPx) <= 1);
   }
   const timeline = page.getByRole("separator", { name: "Resize Scenario timeline" });
   await timeline.focus(); const saved = paneSaved(page, "timelineHeight"); await page.keyboard.press("ArrowUp"); await saved;
@@ -207,7 +212,7 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: resize and fold
   await page.getByRole("button", { name: "View", exact: true }).click();
   const reset = page.waitForResponse(r => r.url().endsWith("/actions/reset_pane_layout") && r.ok());
   await page.getByRole("menuitem", { name: "Reset pane layout" }).click(); await reset;
-  await page.getByRole("button", { name: "Collapse layers" }).waitFor();
+  await page.getByRole("button", { name: "Collapse elements" }).waitFor();
   assert.equal((await read()).view.dockWidth, undefined); assert.equal(await formTitle.inputValue(), "Not saved to the design");
   const final = await read(); assert.equal(final.revision, original.revision); assert.deepEqual(final.design, original.design);
 });
@@ -245,7 +250,7 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: close panels co
   await panel.dispatch("navigate", { railWidth: 237, dockWidth: 284, timelineHeight: 153 });
   await page.waitForFunction(() => document.querySelector("#timeline-pane").offsetHeight === 153);
   const names = [["Tools", "#tool-dock"], ["Tool options", "#options"], ["Storyboard", "#board"], ["Element toolbox", "#toolbox"],
-    ["Layers", "#layers-pane"], ["Properties / History", "#inspector-pane"], ["Scenario timeline", "#timeline-pane"]];
+    ["Elements", "#layers-pane"], ["Properties / History", "#inspector-pane"], ["Scenario timeline", "#timeline-pane"]];
   const menu = page.getByRole("button", { name: "Window", exact: true });
   const item = name => page.getByRole("menuitemcheckbox", { name, exact: true });
   const draft = page.getByLabel("Frame name");
@@ -256,7 +261,7 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: close panels co
     await page.locator(selector).waitFor({ state: "hidden" });
     assert.equal(await menu.evaluate(b => b === document.activeElement), true, "the recovery menu receives keyboard focus");
     if (label === "Storyboard") assert.equal(await page.locator("#toolbox").evaluate(n => n.offsetHeight === n.parentElement.clientHeight), true);
-    if (label === "Layers") assert.equal(await page.locator("#inspector-pane").evaluate(n => n.offsetHeight === n.parentElement.clientHeight), true);
+    if (label === "Elements") assert.equal(await page.locator("#inspector-pane").evaluate(n => n.offsetHeight === n.parentElement.clientHeight), true);
   }
   assert.equal(await page.locator(".workspace [role=separator]:visible").count(), 0);
   assert.equal(await page.locator(".stage").evaluate(n => n.clientWidth === document.querySelector(".workspace").clientWidth && n.clientHeight === n.parentElement.clientHeight), true);
@@ -283,8 +288,8 @@ for (const engine of [webkit, chromium]) test(`${engine.name()}: close panels co
   assert.equal(await page.locator("#board").evaluate(n => !n.open && n.getClientRects().length === 1), true);
   assert.equal(await draft.inputValue(), "Unsaved frame title");
   await menu.click(); await page.getByRole("menuitem", { name: /^Hide panels/ }).click();
-  await menu.click(); const saved = paneSaved(page, "layersHidden", false); await item("Layers").click(); await saved;
-  for (const [name, selector] of names) assert.equal(await page.locator(selector).isVisible(), name === "Layers");
+  await menu.click(); const saved = paneSaved(page, "layersHidden", false); await item("Elements").click(); await saved;
+  for (const [name, selector] of names) assert.equal(await page.locator(selector).isVisible(), name === "Elements");
   const final = await read(); assert.deepEqual(final.design, original.design); assert.equal(final.revision, original.revision);
 });
 
@@ -315,7 +320,7 @@ test("artboard Tab toggles panels without intercepting normal keyboard navigatio
   assert.equal(await page.locator("#outline").isVisible(), true, "showing a hidden compact pane opens its content");
   await page.locator("[data-tab=review]").click(); await page.getByRole("heading", { name: "Primer review" }).waitFor();
   await page.getByRole("button", { name: "Window", exact: true }).click();
-  const layers = page.getByRole("menuitemcheckbox", { name: "Layers", exact: true });
+  const layers = page.getByRole("menuitemcheckbox", { name: "Elements", exact: true });
   assert.equal(await layers.getAttribute("aria-checked"), "false");
   await layers.click(); await page.locator("#layers-body").waitFor();
 });

@@ -24,7 +24,7 @@ for (const [engine, width] of [[webkit, 390], [chromium, 1440]]) test(`${engine.
   await p.locator('[data-scenario="practice-draft"]').click(); await at("frame");
   await p.locator('.strip [data-frame="practice-choice"]').click(); await at("add");
   await p.locator('[data-kind="select"]').click(); await at("configure");
-  await p.locator("[data-choice-add]").click(); await p.getByRole("textbox",{name:"Option 3",exact:true}).fill("Draft");
+  await p.locator("[data-choice-add]").click(); await p.getByRole("textbox",{name:"Option 4",exact:true}).fill("Draft");
   await p.getByRole("button",{name:"Save changes",exact:true}).click(); await at("layer");
   await p.locator(".layer").filter({hasText:"Radio select"}).click(); await at("hide");
   await p.getByRole("button",{name:"Hide Radio select"}).click(); await at("undo");
@@ -35,7 +35,7 @@ for (const [engine, width] of [[webkit, 390], [chromium, 1440]]) test(`${engine.
   await at("write"); await p.locator("#artboard-text").fill("Garden ready\n"); await p.locator("[data-act=type-apply]").click();
   await at("play"); await p.getByRole("button",{name:"Play scenario"}).click(); await at("pipe");
   assert.equal((await read()).view.step,"practice-done"); assert.equal((await read()).view.scenario,"practice-draft");
-  await p.locator("[data-mode=stdout]").click(); await at("review");
+  await p.locator("[data-interactive=false]").click(); await at("review");
   assert.match(await p.locator(".terminal svg").textContent(), /Draft\screated/);
   await p.locator("[data-tab=review]").click(); await at("exports");
   await p.locator("[data-tab=exports]").click(); await at("zip");
